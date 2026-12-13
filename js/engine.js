@@ -173,5 +173,22 @@
     };
   };
 
+  /** DART 재무제표로 비율 계산: 영업이익률, 부채비율, ROE(지배, 평균 자본), 배당 지급 ÷ 영업현금흐름. 없으면 null */
+  E.finRatios = function (fin) {
+    const div = (a, b) => (a == null || b == null || !(b !== 0) ? null : a / b);
+    return fin.map((f, i) => {
+      const prev = fin[i - 1] && fin[i - 1].year === f.year - 1 ? fin[i - 1] : null;
+      const eqAvg = prev && prev.equityOwner != null && f.equityOwner != null ? (prev.equityOwner + f.equityOwner) / 2 : f.equityOwner;
+      return {
+        year: f.year,
+        opMargin: div(f.op, f.revenue),
+        debtRatio: div(f.liabilities, f.equity),
+        roe: div(f.netOwner != null ? f.netOwner : f.net, eqAvg),
+        divToOcf: div(f.divPaid, f.ocf),
+        revenueGrowth: prev ? div(f.revenue - prev.revenue, prev.revenue) : null,
+      };
+    });
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.Engine = E;
 })(typeof self !== 'undefined' ? self : this);

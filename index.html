@@ -41,6 +41,7 @@
       <h3>연도별 주당 배당 <span class="tag real">실제</span></h3>
       <div id="divBars"></div>
     </div>
+    <div id="dartCard" class="card" hidden></div>
     <div class="card">
       <h3>최근 배당 지급 <span class="tag real">실제</span></h3>
       <div id="divTable" class="tablewrap"></div>
@@ -116,6 +117,7 @@
       <ul class="info">
         <li>버전 <b id="verInfo"></b></li>
         <li>자료: Yahoo Finance 월봉 종가·배당·분할(2000년부터), 국내 주식은 네이버 증권 주당배당금과 대조</li>
+        <li>국내 회사는 OpenDART 사업보고서(배당에 관한 사항·연결 재무제표)도 받아 야후 배당과 대조합니다.</li>
         <li>자료 받은 때: <b id="builtAt">-</b></li>
         <li>브라우저에서 두 곳 모두 직접 못 받아서(CORS), 자료를 미리 받아 앱과 같이 둡니다.</li>
         <li>특별 배당: 직전·다음 정기 배당보다 2.5배 넘게 한 번만 튄 배당. "정기 배당 추정"은 그 회차를 직전 정기 배당 가운데값으로 바꾼 값입니다.</li>

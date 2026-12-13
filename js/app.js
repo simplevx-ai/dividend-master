@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.1.0';
+  const APP_VERSION = '0.2.0';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -43,7 +43,7 @@
     localStorage.setItem('dm-last', sym);
     $('q').value = ''; $('results').innerHTML = '';
     setDefaults();
-    renderStock(); renderCalc(); renderSim();
+    renderStock(); renderDart(); renderCalc(); renderSim();
   }
 
   // ---------- 검색 ----------
@@ -85,6 +85,28 @@
     $('divTable').innerHTML = `<table><thead><tr><th>배당락일</th><th>1주 배당</th><th>직전 대비</th><th></th></tr></thead><tbody>${
       recent.map((d, i) => { const prev = recent[i + 1]; return `<tr><td>${d.date}</td><td>${money(d.amount, cur)}</td><td>${prev ? updown(d.amount, prev.amount) : '-'}</td><td>${d.special ? '<span class="tag special">특별</span>' : ''}</td></tr>`; }).join('')
     }</tbody></table><p class="muted small">날짜는 야후 기준 배당락일입니다. 분할은 반영된 값입니다${rec.splits && rec.splits.length ? ' (분할: ' + rec.splits.map((x) => x.join(' ')).join(', ') + ')' : ''}.</p>`;
+  }
+
+  // ---------- DART 사업보고서 (국내 회사만) ----------
+  function renderDart() {
+    const d = state.rec.dart, box = $('dartCard');
+    if (!d) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const jo = (v) => (v == null ? '데이터 없음' : (v / 1e12).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '조');
+    const pc = (v) => (v == null ? '데이터 없음' : (v * 100).toFixed(1) + '%');
+    const divs = d.dividends.slice().reverse();
+    const ratios = E.finRatios(d.financials);
+    const fin = d.financials.slice().reverse();
+    box.innerHTML = `
+      <h3>DART 사업보고서 배당 <span class="tag real">실제</span></h3>
+      <div class="tablewrap"><table><thead><tr><th>사업연도</th><th>주당 배당(${esc(d.kind)})</th><th>야후 그해 합계</th><th>배당성향</th><th>주당순이익</th></tr></thead><tbody>${
+        divs.map((r, i) => `<tr><td>${r.year}</td><td>${num(r.dps)}원 ${divs[i + 1] ? updown(r.dps, divs[i + 1].dps) : ''}</td><td>${num(r.yahooYear)}원 ${r.match === true ? '<span class="ok">✔</span>' : r.match === false ? '<span class="warn">✘</span>' : ''}</td><td>${r.payoutPct == null ? '데이터 없음' : r.payoutPct + '%'}</td><td>${num(r.eps)}원</td></tr>`).join('')
+      }</tbody></table></div>
+      <h3 style="margin-top:16px">DART 재무(연결) <span class="tag real">실제</span> · 비율 <span class="tag calc">계산</span></h3>
+      <div class="tablewrap"><table><thead><tr><th>연도</th><th>매출</th><th>영업이익</th><th>순이익(지배)</th><th>영업이익률</th><th>ROE</th><th>부채비율</th><th>배당÷영업현금</th></tr></thead><tbody>${
+        fin.map((f) => { const r = ratios.find((x) => x.year === f.year); return `<tr><td>${f.year}</td><td>${jo(f.revenue)}</td><td>${jo(f.op)}</td><td>${jo(f.netOwner)}</td><td>${pc(r.opMargin)}</td><td>${pc(r.roe)}</td><td>${pc(r.debtRatio)}</td><td>${pc(r.divToOcf)}</td></tr>`; }).join('')
+      }</tbody></table></div>
+      <p class="src small">출처: ${esc(d.source)} · ${esc(d.name)} · 최근 ${d.lastYear}년 사업보고서. ✔ = 야후 배당락일 기준 그해 합계와 2% 안으로 일치. ROE는 지배주주 순이익 ÷ 평균 지배주주 자본.</p>`;
   }
 
   // ---------- 기본값 ----------

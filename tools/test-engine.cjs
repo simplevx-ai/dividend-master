@@ -113,6 +113,16 @@ t('배당금 계산기: 1억 원, 1만 원, 주당 500원, 15.4%', () => {
   assert.equal(E.calc({ amount: 5e8, price: 10000, dps: 500, fx: 1, freq: 4, taxRate: 0.154 }).overFinancialIncome, true);
 });
 
+t('재무 비율: 영업이익률·부채비율·평균 자본 ROE·배당/영업현금', () => {
+  const r = E.finRatios([
+    { year: 2024, revenue: 100, op: 10, net: 8, netOwner: 8, liabilities: 50, equity: 100, equityOwner: 100, ocf: 20, divPaid: 5 },
+    { year: 2025, revenue: 120, op: 18, net: 12, netOwner: 11, liabilities: 60, equity: 120, equityOwner: 120, ocf: 30, divPaid: 6 },
+  ]);
+  near(r[1].opMargin, 0.15); near(r[1].debtRatio, 0.5); near(r[1].roe, 11 / 110); near(r[1].divToOcf, 0.2); near(r[1].revenueGrowth, 0.2);
+  near(r[0].roe, 0.08); assert.equal(r[0].revenueGrowth, null);
+  assert.equal(E.finRatios([{ year: 2025, revenue: null, op: 1 }])[0].opMargin, null);
+});
+
 // 실제 자료로 시험
 const samsungFile = path.join(__dirname, '..', 'data', '005930.KS.json');
 if (fs.existsSync(samsungFile)) {
@@ -123,6 +133,11 @@ if (fs.existsSync(samsungFile)) {
     assert.equal(s.freq, 4);
     assert.ok(s.specials.length >= 1, '특별 배당을 찾아야 함');
     assert.ok(s.ttmRegular < s.ttm);
+  });
+  if (rec.dart) t(`삼성전자 DART 주당배당금 ${rec.dart.dividends.length}년이 야후 연도 합계와 모두 일치`, () => {
+    assert.ok(rec.dart.dividends.length >= 5);
+    assert.ok(rec.dart.dividends.every((r) => r.match === true), rec.dart.dividends.filter((r) => !r.match).map((r) => r.year).join(','));
+    assert.ok(rec.dart.financials.length >= 5 && rec.dart.financials.every((f) => f.revenue > 0));
   });
   t('삼성전자 1억 원 20년: C ≥ B ≥ A, 값이 모두 숫자', () => {
     const sim = E.simulate({ amount: 1e8, price: s.price, fx: 1, dps: s.ttmRegular, freq: s.freq, years: 20, priceGrowth: 0.03, divGrowth: 0.03, taxRate: 0.154, fractional: false, feePct: 0.00015, crash: { year: 3, pct: 0.3, divCutPct: 0, recoverYears: 2 } });

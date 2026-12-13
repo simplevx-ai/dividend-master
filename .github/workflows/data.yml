@@ -16,6 +16,8 @@ jobs:
         with:
           node-version: 22
       - run: node tools/build-data.mjs
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}   # 없으면 DART만 건너뜀
       - run: node tools/test-engine.cjs
       - name: 바뀐 자료 저장
         run: |
