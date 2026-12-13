@@ -180,6 +180,11 @@ for (const [sym, name, kind, market] of LIST) {
       console.log('  DART', d.name, d.lastYear, '배당', d.dividends.map((r) => `${r.year}:${r.dps}${r.match ? '✔' : '✘'}`).join(' '), '재무', d.financials.length, '년');
     }
   }
+  // DART 를 못 받았으면(키 없음·오류) 전에 받아 둔 DART 자료를 그대로 둔다
+  const file = join(OUT, sym.replace(/[^A-Za-z0-9.]/g, '_') + '.json');
+  if (market === 'KR' && !rec.dart) {
+    try { const old = JSON.parse(readFileSync(file, 'utf8')); if (old.dart) { rec.dart = { ...old.dart, kept: true }; console.log('  DART 전 자료 유지', old.dart.lastYear); } } catch (e) { /* 처음 */ }
+  }
   // 자료 점검: 배당 사이가 400일 넘게 빈 곳(최근 10년), 마지막 배당이 13개월보다 오래됨
   const warn = [];
   const ten = new Date(y.priceDate); ten.setFullYear(ten.getFullYear() - 10);
@@ -190,7 +195,7 @@ for (const [sym, name, kind, market] of LIST) {
   if (y.divs.length && (new Date(y.priceDate) - new Date(y.divs[y.divs.length - 1][0])) / 864e5 > 400) warn.push('최근 13개월 배당 없음');
   if (rec.naver && rec.naver.match === false) warn.push(`네이버 주당배당금 ${rec.naver.dps} 와 야후 12개월 합계 ${rec.naver.ttmYahoo} 다름`);
   rec.warn = warn;
-  writeFileSync(join(OUT, sym.replace(/[^A-Za-z0-9.]/g, '_') + '.json'), JSON.stringify(rec));
+  writeFileSync(file, JSON.stringify(rec));
   index.push({ sym, name, kind, market, currency: y.currency, price: y.price, priceDate: y.priceDate, divCount: y.divs.length, naverMatch: rec.naver ? rec.naver.match : undefined, warn: warn.length });
   const nv = rec.naver ? (rec.naver.match == null ? '네이버 비교 불가(ETF)' : `네이버 ${rec.naver.dps} / 야후 ${rec.naver.ttmYahoo} ${rec.naver.match ? '일치' : '다름'}`) : '';
   console.log('ok', sym, y.currency, y.price, y.priceDate, '배당', y.divs.length, y.divs.length ? y.divs[0][0] : '-', nv, warn.join(' / '));
