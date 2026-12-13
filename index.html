@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>배당 마스터 — 배당·ETF 공부 계산기</title>
+<meta name="description" content="국내·미국 주식과 ETF의 실제 배당 이력, 배당금 계산기, 배당 재투자 장기 복리 시뮬레이션(공부용)">
+<meta name="theme-color" content="#14213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="updater.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"><b>배당 마스터</b><span class="ver" id="verTop"></span></div>
+  <p class="notice">공부용 계산기입니다. 매수·매도 추천이 아니며 미래 수익을 보장하지 않습니다.</p>
+</header>
+
+<section class="search card">
+  <label for="q" class="lbl">종목 찾기</label>
+  <input id="q" type="search" placeholder="이름 또는 티커 (예: 삼성전자, SCHD, 코카콜라)" autocomplete="off">
+  <div id="results" class="results" role="listbox"></div>
+  <div id="quick" class="quick"></div>
+  <p class="legend-tags"><span class="tag real">실제</span> 자료에서 받은 값 · <span class="tag calc">계산</span> 실제 자료로 계산한 값 · <span class="tag assume">가정</span> 사장님이 정하는 숫자</p>
+</section>
+
+<nav class="tabs" role="tablist">
+  <button class="tab on" data-tab="stock" role="tab">종목·배당</button>
+  <button class="tab" data-tab="calc" role="tab">계산기</button>
+  <button class="tab" data-tab="sim" role="tab">복리 시뮬레이션</button>
+  <button class="tab" data-tab="info" role="tab">앱 정보</button>
+</nav>
+
+<main>
+  <!-- 종목·배당 이력 -->
+  <section id="tab-stock" class="pane on">
+    <div id="stockCard" class="card"><p class="muted">종목을 고르면 실제 배당 이력이 나옵니다.</p></div>
+    <div class="card">
+      <h3>연도별 주당 배당 <span class="tag real">실제</span></h3>
+      <div id="divBars"></div>
+    </div>
+    <div class="card">
+      <h3>최근 배당 지급 <span class="tag real">실제</span></h3>
+      <div id="divTable" class="tablewrap"></div>
+    </div>
+  </section>
+
+  <!-- 배당금 계산기 -->
+  <section id="tab-calc" class="pane">
+    <div class="card">
+      <h3>배당금 계산기</h3>
+      <div class="grid2">
+        <label>계산 기준
+          <select id="cMode"><option value="amount">투자금(원)으로</option><option value="shares">주식 수로</option></select>
+        </label>
+        <label><span id="cInLbl">투자금(원)</span> <span class="tag assume">가정</span>
+          <input id="cIn" type="text" inputmode="decimal" value="100,000,000">
+        </label>
+        <label>1주당 1년 배당 <span id="cDpsTag" class="tag real">실제</span>
+          <select id="cDpsSel"></select>
+        </label>
+        <label>배당 세금(%) <span class="tag assume">가정</span>
+          <input id="cTax" type="number" step="0.1" min="0" max="60">
+        </label>
+        <label class="chk"><input id="cFrac" type="checkbox"> 소수점 주식 허용 <span class="tag assume">가정</span></label>
+      </div>
+      <div id="calcOut" class="out"></div>
+    </div>
+  </section>
+
+  <!-- 복리 시뮬레이션 -->
+  <section id="tab-sim" class="pane">
+    <div class="card">
+      <h3>장기 복리 시뮬레이션</h3>
+      <p class="muted small">시작 주가·배당은 <span class="tag real">실제</span> 자료, 앞으로의 변화는 모두 <span class="tag assume">가정</span>입니다.</p>
+      <div class="grid2">
+        <label>투자금(원) <span class="tag assume">가정</span><input id="sAmt" type="text" inputmode="numeric" value="100,000,000"></label>
+        <label>기간(년) <span class="tag assume">가정</span><input id="sYears" type="number" min="1" max="40" value="20"></label>
+        <label>시작 배당(1주·1년) <span id="sDpsTag" class="tag real">실제</span><select id="sDpsSel"></select></label>
+        <label>주가 연 변화율(%) <span class="tag assume">가정</span><input id="sPg" type="number" step="0.1" value="3"><small id="sPgHint" class="hint"></small></label>
+        <label>배당 연 성장률(%) <span class="tag assume">가정</span><input id="sDg" type="number" step="0.1" value="3"><small id="sDgHint" class="hint"></small></label>
+        <label>배당 세금(%) <span class="tag assume">가정</span><input id="sTax" type="number" step="0.1" min="0" max="60"></label>
+        <label>매수 수수료(%) <span class="tag assume">가정</span><input id="sFee" type="number" step="0.001" min="0" max="2"></label>
+        <label id="sFxWrap">환율(원/달러) <span class="tag real">실제</span> 고정 <span class="tag assume">가정</span><input id="sFx" type="number" step="0.01"></label>
+        <label class="chk"><input id="sFrac" type="checkbox"> 소수점 매수 허용 <span class="tag assume">가정</span></label>
+      </div>
+      <details id="crashBox" class="crash">
+        <summary><label class="chk inline"><input id="cOn" type="checkbox"> 주가 하락 시나리오 넣기</label></summary>
+        <div class="grid2">
+          <label>몇 년째에 <span class="tag assume">가정</span><input id="cYear" type="number" min="1" max="40" value="3"></label>
+          <label>주가 하락(%) <span class="tag assume">가정</span><input id="cPct" type="number" min="0" max="95" value="30"></label>
+          <label>배당 삭감(%) <span class="tag assume">가정</span><input id="cCut" type="number" min="0" max="100" value="0"></label>
+          <label>회복 기간(년, 0=회복 안 함) <span class="tag assume">가정</span><input id="cRec" type="number" min="0" max="20" value="3"></label>
+        </div>
+      </details>
+      <div class="scen">
+        <p><b class="dot a"></b><b>A 현금 수령</b> — 배당을 현금으로 받아 씀, 배당은 지금 그대로</p>
+        <p><b class="dot b"></b><b>B 배당 성장 반영</b> — 현금으로 받음, 배당은 해마다 성장률만큼 늘어남</p>
+        <p><b class="dot c"></b><b>C 세후 재투자</b> — 세금 떼고 남은 배당으로 같은 종목을 다시 삼(DRIP), 배당 성장 반영</p>
+      </div>
+    </div>
+    <div class="card">
+      <h3>자산 그래프 (평가금액 + 받은 배당, 세후) <span class="tag calc">계산</span></h3>
+      <div id="simChart"></div>
+      <div id="simTable" class="tablewrap"></div>
+      <div id="simNote" class="muted small"></div>
+    </div>
+  </section>
+
+  <!-- 앱 정보 -->
+  <section id="tab-info" class="pane">
+    <div class="card">
+      <h3>앱 정보</h3>
+      <ul class="info">
+        <li>버전 <b id="verInfo"></b></li>
+        <li>자료: Yahoo Finance 월봉 종가·배당·분할(2000년부터), 국내 주식은 네이버 증권 주당배당금과 대조</li>
+        <li>자료 받은 때: <b id="builtAt">-</b></li>
+        <li>브라우저에서 두 곳 모두 직접 못 받아서(CORS), 자료를 미리 받아 앱과 같이 둡니다.</li>
+        <li>특별 배당: 직전·다음 정기 배당보다 2.5배 넘게 한 번만 튄 배당. "정기 배당 추정"은 그 회차를 직전 정기 배당 가운데값으로 바꾼 값입니다.</li>
+        <li>세금 기본값: 국내 상장 15.4%(배당소득세 14% + 지방소득세 1.4%), 미국 주식 15%(미국 원천징수, 한미 조세조약). 1년 금융소득 2천만 원이 넘으면 종합과세 대상이라 실제 세금이 달라질 수 있습니다.</li>
+        <li>환율은 지금 값으로 고정해서 계산합니다(환율 변화는 넣지 않음).</li>
+        <li>공부용입니다. 매수·매도 추천이 아닙니다.</li>
+      </ul>
+      <div id="upd"></div>
+    </div>
+  </section>
+</main>
+
+<script src="js/engine.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

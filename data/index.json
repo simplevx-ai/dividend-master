@@ -1,0 +1,290 @@
+{
+ "builtAt": "2026-12-13T23:15:12.947Z",
+ "fx": {
+  "rate": 1324.97,
+  "date": "2026-12-13",
+  "source": "Yahoo Finance KRW=X"
+ },
+ "list": [
+  {
+   "sym": "005930.KS",
+   "name": "삼성전자",
+   "kind": "stock",
+   "market": "KR",
+   "currency": "KRW",
+   "price": 175900,
+   "priceDate": "2026-12-11",
+   "divCount": 61,
+   "naverMatch": true,
+   "warn": 0
+  },
+  {
+   "sym": "005935.KS",
+   "name": "삼성전자우",
+   "kind": "stock",
+   "market": "KR",
+   "currency": "KRW",
+   "price": 147800,
+   "priceDate": "2026-12-11",
+   "divCount": 61,
+   "naverMatch": true,
+   "warn": 0
+  },
+  {
+   "sym": "458730.KS",
+   "name": "TIGER 미국배당다우존스",
+   "kind": "etf",
+   "market": "KR",
+   "currency": "KRW",
+   "price": 14520,
+   "priceDate": "2026-12-11",
+   "divCount": 40,
+   "naverMatch": null,
+   "warn": 0
+  },
+  {
+   "sym": "161510.KS",
+   "name": "PLUS 고배당주",
+   "kind": "etf",
+   "market": "KR",
+   "currency": "KRW",
+   "price": 21720,
+   "priceDate": "2026-12-11",
+   "divCount": 45,
+   "naverMatch": null,
+   "warn": 0
+  },
+  {
+   "sym": "069500.KS",
+   "name": "KODEX 200",
+   "kind": "etf",
+   "market": "KR",
+   "currency": "KRW",
+   "price": 78885,
+   "priceDate": "2026-12-11",
+   "divCount": 57,
+   "naverMatch": null,
+   "warn": 0
+  },
+  {
+   "sym": "AAPL",
+   "name": "애플",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 338.65,
+   "priceDate": "2026-12-11",
+   "divCount": 58,
+   "warn": 0
+  },
+  {
+   "sym": "MSFT",
+   "name": "마이크로소프트",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 439.91,
+   "priceDate": "2026-12-11",
+   "divCount": 92,
+   "warn": 0
+  },
+  {
+   "sym": "KO",
+   "name": "코카콜라",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 94.18,
+   "priceDate": "2026-12-11",
+   "divCount": 109,
+   "warn": 0
+  },
+  {
+   "sym": "JNJ",
+   "name": "존슨앤드존슨",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 258.48,
+   "priceDate": "2026-12-11",
+   "divCount": 108,
+   "warn": 0
+  },
+  {
+   "sym": "PG",
+   "name": "프록터앤드갬블",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 173.06,
+   "priceDate": "2026-12-11",
+   "divCount": 109,
+   "warn": 0
+  },
+  {
+   "sym": "PEP",
+   "name": "펩시코",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 133.97,
+   "priceDate": "2026-12-11",
+   "divCount": 108,
+   "warn": 0
+  },
+  {
+   "sym": "O",
+   "name": "리얼티인컴",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 58.79,
+   "priceDate": "2026-12-11",
+   "divCount": 323,
+   "warn": 0
+  },
+  {
+   "sym": "JPM",
+   "name": "JP모건체이스",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 302.9,
+   "priceDate": "2026-12-11",
+   "divCount": 108,
+   "warn": 0
+  },
+  {
+   "sym": "XOM",
+   "name": "엑슨모빌",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 152.54,
+   "priceDate": "2026-12-11",
+   "divCount": 109,
+   "warn": 0
+  },
+  {
+   "sym": "VZ",
+   "name": "버라이즌",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 47.93,
+   "priceDate": "2026-12-11",
+   "divCount": 109,
+   "warn": 0
+  },
+  {
+   "sym": "ABBV",
+   "name": "애브비",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": 290.78,
+   "priceDate": "2026-12-11",
+   "divCount": 56,
+   "warn": 0
+  },
+  {
+   "sym": "SCHD",
+   "name": "SCHD (슈왑 미국 배당주)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 34.02,
+   "priceDate": "2026-12-11",
+   "divCount": 61,
+   "warn": 0
+  },
+  {
+   "sym": "VYM",
+   "name": "VYM (뱅가드 고배당)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 156.12,
+   "priceDate": "2026-12-11",
+   "divCount": 80,
+   "warn": 0
+  },
+  {
+   "sym": "DGRO",
+   "name": "DGRO (아이셰어즈 배당성장)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 77.78,
+   "priceDate": "2026-12-11",
+   "divCount": 49,
+   "warn": 0
+  },
+  {
+   "sym": "VIG",
+   "name": "VIG (뱅가드 배당성장)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 238.88,
+   "priceDate": "2026-12-11",
+   "divCount": 82,
+   "warn": 0
+  },
+  {
+   "sym": "HDV",
+   "name": "HDV (아이셰어즈 고배당)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 29.56,
+   "priceDate": "2026-12-11",
+   "divCount": 67,
+   "warn": 0
+  },
+  {
+   "sym": "JEPI",
+   "name": "JEPI (JP모건 프리미엄 인컴)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 55.23,
+   "priceDate": "2026-12-11",
+   "divCount": 78,
+   "warn": 0
+  },
+  {
+   "sym": "SPY",
+   "name": "SPY (S&P500)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 705.29,
+   "priceDate": "2026-12-11",
+   "divCount": 108,
+   "warn": 0
+  },
+  {
+   "sym": "VOO",
+   "name": "VOO (뱅가드 S&P500)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 648.43,
+   "priceDate": "2026-12-11",
+   "divCount": 64,
+   "warn": 0
+  },
+  {
+   "sym": "QQQ",
+   "name": "QQQ (나스닥100)",
+   "kind": "etf",
+   "market": "US",
+   "currency": "USD",
+   "price": 640.57,
+   "priceDate": "2026-12-11",
+   "divCount": 90,
+   "warn": 0
+  }
+ ]
+}
