@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.6.2';
+  const APP_VERSION = '0.6.3';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -124,14 +124,14 @@
     quoteChain(rec);
   }
   // 지금 가격 순서(앞에서 실패·시간 초과·값 이상이면 다음으로):
-  //  국내: 토스 개인 통로(사장님 기기) → 네이버 → 야후 → 공공데이터포털 전날 종가(내 키) → DART 참고 가격
+  //  국내: 네이버 → 야후 → 토스 개인 통로(연결했을 때만, 예비) → 공공데이터포털 전날 종가(내 키) → DART 참고 가격
   //  미국: 야후 → 알파밴티지(내 키) → (가격 없음: 직접 입력)
   // 토스가 30분 넘게 멈춘 "지난 가격"이면 다음 출처를 먼저 보고, 다 실패할 때만 씀.
   let chainId = 0;
   async function quoteChain(rec, force) {
     const id = ++chainId, code = rec.sym, ref = rec.price > 0 ? rec.price : null;
     const seq = rec.market === 'KR'
-      ? [relayOn() && ['toss', () => tossGet(code, force)], ['naver', () => naverGet(code)], QUOTE_RELAY && ['yahoo', () => yahooGet(code, 'KR')], krKey() && ['krx', () => krxGet(code)]]
+      ? [['naver', () => naverGet(code)], QUOTE_RELAY && ['yahoo', () => yahooGet(code, 'KR')], relayOn() && ['toss', () => tossGet(code, force)], krKey() && ['krx', () => krxGet(code)]]
       : [QUOTE_RELAY && ['yahoo', () => yahooGet(code, 'US')], avKey() && ['av', () => avGet(code)]];
     const fails = []; let stale = null;
     state.tried = []; state.help = '';
@@ -254,7 +254,7 @@
     return { p: q.p, d: q.d, got: q.t };
   }
 
-  // ---------- 토스 개인 통로(사장님 Apps Script, 읽기 열쇠가 맞을 때만 가격) ----------
+  // ---------- (선택·예비) 토스 개인 통로(사장님 Apps Script, 읽기 열쇠가 맞을 때만 가격) ----------
   const relayUrl = () => (localStorage.getItem(RELAY_URL) || '').trim();
   const relayKey = () => (localStorage.getItem(RELAY_KEY) || '').trim();
   const relayOn = () => RELAY_RE.test(relayUrl()) && RK_RE.test(relayKey());
@@ -286,7 +286,7 @@
   function paintRelay() {
     if (!$('relayState')) return;
     $('relayClear').hidden = !relayOn();
-    if (!relayOn()) { $('relayState').textContent = '연결 안 됨 — 집 PC에서 바탕화면 클로드 폴더의 "배당마스터_토스통로_연결.vbs"를 실행하거나, 연결된 PC 화면의 QR을 폰으로 찍으세요.'; return; }
+    if (!relayOn()) { $('relayState').textContent = '연결 안 됨(선택 — 없어도 네이버·야후로 지금 가격이 나옵니다). 쓰려면 집 PC에서 바탕화면 클로드 폴더의 "배당마스터_토스통로_연결.vbs"를 실행하거나, 연결된 PC 화면의 QR을 폰으로 찍으세요.'; return; }
     const a = relay.doc && relay.doc.at ? E.tossAge(relay.doc.at, Date.now()) : null;
     $('relayState').textContent = '이 기기에 연결됨' + (a ? ` · 마지막 가격 ${+a.day.slice(5, 7)}월 ${+a.day.slice(8, 10)}일 ${a.hm}` : '') + (relay.err ? ' · ⚠ ' + relay.err : '');
   }
