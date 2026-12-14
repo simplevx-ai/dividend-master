@@ -14,7 +14,7 @@ const SECRET_NAMES = ['ALPHAVANTAGE_API_KEY', 'DART_API_KEY', 'SEC_USER_AGENT', 
 // Apps Script 웹앱 주소 모양(내 개인 통로 주소가 올라가면 안 됨). 코드 속 정규식 글자(\.)는 안 걸림
 const RELAY_URL = /script\.google\.com\/macros\/s\/([A-Za-z0-9_-]{20,})/g;
 // 누구나 쓰는 공개(키 없는) 시세 중계 주소의 ID 앞 12자 — 이것만 저장소에 있어도 됨. 개인 통로는 절대 여기 넣지 않음
-const PUBLIC_RELAY_IDS = ['AKfycbxrf7qn'];
+const PUBLIC_RELAY_IDS = ['AKfycbxrf7qn', 'AKfycbyNNVNb'];
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const ALLOW_EMAIL = [/^\d+\+[\w.-]+@users\.noreply\.github\.com$/i, /^noreply@anthropic\.com$/i, /@example\.(com|org|net)$/i];
 

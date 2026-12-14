@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.6.1';
+  const APP_VERSION = '0.6.2';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -135,6 +135,7 @@
       : [QUOTE_RELAY && ['yahoo', () => yahooGet(code, 'US')], avKey() && ['av', () => avGet(code)]];
     const fails = []; let stale = null;
     state.tried = []; state.help = '';
+    if (seq.some(Boolean) && state.pxKind !== 'input') { state.help = '지금 가격 받는 중…'; renderNow(); }
     for (const [kind, get] of seq.filter(Boolean)) {
       if (id !== chainId) return; // 다른 종목으로 넘어감
       try {
@@ -186,18 +187,20 @@
   // 네이버·야후는 브라우저에서 바로 부르면 막혀서(CORS) Apps Script 중계로 받음.
   // QUOTE_RELAY = 이 저장소 relay/Code.gs(네이버+야후, 사장님이 배포한 공개 주소). 비어 있으면 야후는 건너뜀.
   // KS_RELAY = 한국 주식 스캐너 앱의 공개 중계(네이버 현재가). QUOTE_RELAY가 없거나 실패하면 씀.
-  const QUOTE_RELAY = '';
+  const QUOTE_RELAY = 'https://script.google.com/macros/s/AKfycbyNNVNbdcZjVt8epv8W8lLQvgomQGjB8bUBqB5F35XPeEkz0N8JDL_kFKDm5UuxcpkaJw/exec';
   const KS_RELAY = 'https://script.google.com/macros/s/AKfycbxrf7qnRQg1GLyMW9zk_jSWHM_3GIXLOBvT3NaUZT6Tk8cNqQmxBeSZzbP1kBj2vjKd/exec';
+  // 네이버: 두 중계를 동시에 불러 먼저 온 쓸 만한 값을 씀(하나가 느리거나 멈춰도 기다리지 않게)
   async function naverGet(code) {
-    if (QUOTE_RELAY) {
-      try {
-        const j = await getJson(`${QUOTE_RELAY}?a=q&kr=${code}`), x = j.ok && j.kr && j.kr[code];
-        if (x) return { p: x.p, t: x.t, st: x.st, d: x.t, got: Date.now() };
-      } catch (e) { /* 아래 예비 중계로 */ }
-    }
-    const j = await getJson(`${KS_RELAY}?a=quote&codes=${code}`), x = j.ok && (j.items || []).find((i) => i.code === code);
-    if (!x) throw new Error('이 종목 가격 없음');
-    return { p: x.price, st: x.status, got: Date.now() };
+    const a = QUOTE_RELAY && getJson(`${QUOTE_RELAY}?a=q&kr=${code}`).then((j) => {
+      const x = j.ok && j.kr && j.kr[code]; if (!x) throw new Error('이 종목 가격 없음');
+      return { p: x.p, t: x.t, st: x.st, d: x.t, got: Date.now() };
+    });
+    const b = getJson(`${KS_RELAY}?a=quote&codes=${code}`).then((j) => {
+      const x = j.ok && (j.items || []).find((i) => i.code === code); if (!x) throw new Error('이 종목 가격 없음');
+      return { p: x.price, st: x.status, got: Date.now() };
+    });
+    try { return await Promise.any([a, b].filter(Boolean)); }
+    catch (e) { throw (e.errors && e.errors[0]) || e; }
   }
   async function yahooGet(sym, market) {
     const syms = E.yahooSyms(sym, market), j = await getJson(`${QUOTE_RELAY}?a=q&y=${encodeURIComponent(syms.join(','))}`);
