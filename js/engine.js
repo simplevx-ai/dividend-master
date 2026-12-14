@@ -273,6 +273,23 @@
     return { kind, day, hm, ageMin: Math.round(age) };
   };
 
+  // ISO 시각 → 한국 시간 {day:'YYYY-MM-DD', hm:'HH:MM'}
+  E.kst = function (t) {
+    const ms = typeof t === 'number' ? (t < 1e12 ? t * 1000 : t) : Date.parse(t);
+    if (!isFinite(ms)) return null;
+    const s = new Date(ms + 9 * 3600e3).toISOString();
+    return { day: s.slice(0, 10), hm: s.slice(11, 16) };
+  };
+  // 야후 기호: 국내는 코스피 .KS 먼저 코스닥 .KQ, 미국 BRK.B → BRK-B
+  E.yahooSyms = function (sym, market) { return market === 'KR' ? [sym + '.KS', sym + '.KQ'] : [String(sym).replace(/\./g, '-')]; };
+  // 야후 후보(.KS/.KQ 등) 중 가장 최근 거래 시각 값. 10일 넘은 값은 버림(야후가 없는 기호에 옛 값을 줄 때가 있음)
+  E.pickYahoo = function (list, nowMs) {
+    const ok = (list || []).filter((v) => v && v.p > 0 && isFinite(Date.parse(v.t)) && nowMs - Date.parse(v.t) < 10 * 864e5);
+    return ok.sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0] || null;
+  };
+  // 받은 가격이 말이 되는지: 0보다 크고, 참고 가격이 있으면 그 1/5~5배 안
+  E.priceSane = function (p, ref) { return typeof p === 'number' && isFinite(p) && p > 0 && (!(ref > 0) || (p / ref > 0.2 && p / ref < 5)); };
+
   E.krPick = function (j, code) {
     const body = j && j.response && j.response.body, it = body && body.items && body.items.item;
     const arr = Array.isArray(it) ? it : it ? [it] : [];

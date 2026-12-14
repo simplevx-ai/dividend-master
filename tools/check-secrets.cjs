@@ -12,7 +12,9 @@ const path = require('node:path');
 
 const SECRET_NAMES = ['ALPHAVANTAGE_API_KEY', 'DART_API_KEY', 'SEC_USER_AGENT', 'DM_RELAY_URL', 'DM_RELAY_WRITE_KEY', 'DM_RELAY_READ_KEY'];
 // Apps Script 웹앱 주소 모양(내 개인 통로 주소가 올라가면 안 됨). 코드 속 정규식 글자(\.)는 안 걸림
-const RELAY_URL = /script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}/;
+const RELAY_URL = /script\.google\.com\/macros\/s\/([A-Za-z0-9_-]{20,})/g;
+// 누구나 쓰는 공개(키 없는) 시세 중계 주소의 ID 앞 12자 — 이것만 저장소에 있어도 됨. 개인 통로는 절대 여기 넣지 않음
+const PUBLIC_RELAY_IDS = ['AKfycbxrf7qn'];
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const ALLOW_EMAIL = [/^\d+\+[\w.-]+@users\.noreply\.github\.com$/i, /^noreply@anthropic\.com$/i, /@example\.(com|org|net)$/i];
 
@@ -21,7 +23,8 @@ function scanText(text, secrets) {
   const why = [];
   const mails = (text.match(EMAIL) || []).filter((m) => !ALLOW_EMAIL.some((re) => re.test(m)));
   if (mails.length) why.push(`메일 주소 모양 ${mails.length}곳`);
-  if (RELAY_URL.test(text)) why.push('Apps Script 웹앱 주소');
+  const relays = [...text.matchAll(RELAY_URL)].filter((m) => !PUBLIC_RELAY_IDS.some((p) => m[1].startsWith(p)));
+  if (relays.length) why.push(`Apps Script 웹앱 주소 ${relays.length}곳(공개 중계 목록에 없음)`);
   for (const s of secrets) if (s.value && s.value.length >= 6 && text.includes(s.value)) why.push(`${s.name} 값`);
   return why;
 }

@@ -224,6 +224,20 @@ t('토스 통로 가격 나이: 30분 안=오늘, 장 끝난 뒤=마감, 그 밖
   assert.equal(E.tossAge('엉터리', Date.now()), null);
 });
 
+t('출처 도우미: 한국 시간·야후 기호·값 검사', () => {
+  assert.deepEqual(E.kst('2026-12-14T11:00:00Z'), { day: '2026-12-14', hm: '20:00' });
+  assert.deepEqual(E.kst(1765700000), E.kst(1765700000 * 1000));
+  assert.equal(E.kst('엉터리'), null);
+  assert.deepEqual(E.yahooSyms('005930', 'KR'), ['005930.KS', '005930.KQ']);
+  assert.deepEqual(E.yahooSyms('BRK.B', 'US'), ['BRK-B']);
+  assert.ok(E.priceSane(175200, 107000)); assert.ok(!E.priceSane(17520, 107000)); assert.ok(!E.priceSane(0, null));
+  const now = Date.parse('2026-12-14T15:00:00Z');
+  assert.equal(E.pickYahoo([{ p: 175500, t: '2026-12-14T06:30:28Z' }, { p: 84400, t: '2024-07-19T20:00:00Z' }], now).p, 175500);
+  assert.equal(E.pickYahoo([null, { p: 84400, t: '2024-07-19T20:00:00Z' }], now), null);
+  assert.equal(E.pickYahoo([{ p: 1, t: '2026-12-10T00:00:00Z' }, { p: 2, t: '2026-12-12T00:00:00Z' }], now).p, 2);
+  assert.ok(!E.priceSane(NaN, null)); assert.ok(!E.priceSane('100', null)); assert.ok(E.priceSane(61.2, null));
+});
+
 t('개인정보 검사: 키 값·메일은 막고 깃허브 noreply는 통과, 값은 이유에 안 나옴', () => {
   const C = require('./check-secrets.cjs');
   const sec = [{ name: 'ALPHAVANTAGE_API_KEY', value: 'FAKEAVKEY123456' }, { name: 'DART_API_KEY', value: '' }];
@@ -231,7 +245,7 @@ t('개인정보 검사: 키 값·메일은 막고 깃허브 noreply는 통과, �
   assert.deepEqual(C.scanText('연락: someone' + '@' + 'gmail.com', sec), ['메일 주소 모양 1곳']);
   assert.deepEqual(C.scanText('git config user.email "358262813+simplevx-ai' + '@users.noreply.github.com"', sec), []);
   assert.deepEqual(C.scanText('평범한 글 @사장님 1@2', sec), []);
-  assert.deepEqual(C.scanText('u = "https://script.google.com/macros/s/' + 'AKfycbxAbc123_-def456ghi789/exec"', sec), ['Apps Script 웹앱 주소']);
+  assert.deepEqual(C.scanText('u = "https://script.google.com/macros/s/' + 'AKfycbxAbc123_-def456ghi789/exec"', sec), ['Apps Script 웹앱 주소 1곳(공개 중계 목록에 없음)']);
   assert.deepEqual(C.scanText(fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8'), sec), []); // 앱 코드의 주소 모양 검사 글자는 통과
   assert.ok(C.scanText('FAKEAVKEY123456', sec).every((w) => !w.includes('FAKEAVKEY')));
 });
