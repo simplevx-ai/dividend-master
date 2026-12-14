@@ -1,124 +1,114 @@
-// 배당 마스터 자료 만들기
-// 야후 파이낸스(월봉 종가·배당·분할)와 네이버 증권(국내 종목 이름·주당배당금 대조)을 받아 data/*.json 으로 저장한다.
-// 브라우저는 두 곳 모두 CORS 로 막혀 있어서, 자료는 여기(PC 또는 GitHub Actions)에서 미리 받는다.
-// 실행: node tools/build-data.mjs
-import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+// 배당 마스터 자료 만들기 (v0.3.0 — 공식·무료 출처만)
+// - 국내 주식: OpenDART 1분기·반기·3분기·사업보고서의 "배당에 관한 사항"(누적 주당배당금·시가배당률)과 연결 재무제표.
+//   분기 배당 = 누적 주당배당금의 차이. 기준 주가 = 누적 주당배당금 ÷ 시가배당률 (DART 숫자로 거꾸로 계산한 값).
+// - 환율: FRED DEXKOUS (미국 연준 H.10 원/달러, 공공 자료).
+// - 미국 주식: SEC EDGAR XBRL 주당배당. SEC 는 요청에 연락처를 밝혀야 해서 환경변수 SEC_USER_AGENT 가 있을 때만 받는다.
+// - 야후·네이버는 약관(개인용·재배포 금지) 때문에 쓰지 않는다. 주가(시세)는 공개해도 되는 무료 출처가 없어 넣지 않는다.
+// 실행: node tools/build-data.mjs              (DART_API_KEY 필요 — 값은 어디에도 찍지 않음)
+//       node tools/build-data.mjs 005930,KO    (일부만)
+import { writeFileSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
+const P = createRequire(import.meta.url)('./parse-sources.cjs');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'data');
 mkdirSync(OUT, { recursive: true });
 
-// 종목 목록: 이름은 화면에 쓰는 한국어 이름, kind 는 주식/ETF, market 은 KR/US
-const LIST = [
-  ['005930.KS', '삼성전자', 'stock', 'KR'],
-  ['005935.KS', '삼성전자우', 'stock', 'KR'],
-  ['458730.KS', 'TIGER 미국배당다우존스', 'etf', 'KR'],
-  ['161510.KS', 'PLUS 고배당주', 'etf', 'KR'],
-  ['069500.KS', 'KODEX 200', 'etf', 'KR'],
-  ['AAPL', '애플', 'stock', 'US'],
-  ['MSFT', '마이크로소프트', 'stock', 'US'],
-  ['KO', '코카콜라', 'stock', 'US'],
-  ['JNJ', '존슨앤드존슨', 'stock', 'US'],
-  ['PG', '프록터앤드갬블', 'stock', 'US'],
-  ['PEP', '펩시코', 'stock', 'US'],
-  ['O', '리얼티인컴', 'stock', 'US'],
-  ['JPM', 'JP모건체이스', 'stock', 'US'],
-  ['XOM', '엑슨모빌', 'stock', 'US'],
-  ['VZ', '버라이즌', 'stock', 'US'],
-  ['ABBV', '애브비', 'stock', 'US'],
-  ['SCHD', 'SCHD (슈왑 미국 배당주)', 'etf', 'US'],
-  ['VYM', 'VYM (뱅가드 고배당)', 'etf', 'US'],
-  ['DGRO', 'DGRO (아이셰어즈 배당성장)', 'etf', 'US'],
-  ['VIG', 'VIG (뱅가드 배당성장)', 'etf', 'US'],
-  ['HDV', 'HDV (아이셰어즈 고배당)', 'etf', 'US'],
-  ['JEPI', 'JEPI (JP모건 프리미엄 인컴)', 'etf', 'US'],
-  ['SPY', 'SPY (S&P500)', 'etf', 'US'],
-  ['VOO', 'VOO (뱅가드 S&P500)', 'etf', 'US'],
-  ['QQQ', 'QQQ (나스닥100)', 'etf', 'US'],
+// 국내: [종목코드, 이름, DART 고유번호, 우선주?]  (고유번호는 DART 회사 정보의 종목코드로 다시 확인함)
+const KR = [
+  ['005930', '삼성전자', '00126380', false],
+  ['005935', '삼성전자우', '00126380', true],
+  ['033780', 'KT&G', '00244455', false],
+  ['017670', 'SK텔레콤', '00159023', false],
+  ['030200', 'KT', '00190321', false],
+  ['105560', 'KB금융', '00688996', false],
+  ['055550', '신한지주', '00382199', false],
+  ['086790', '하나금융지주', '00547583', false],
+  ['024110', '기업은행', '00149646', false],
+  ['005380', '현대차', '00164742', false],
+];
+// 미국: [티커, 이름] — SEC 연락처(SEC_USER_AGENT)가 있을 때만
+const US = [
+  ['AAPL', '애플'], ['MSFT', '마이크로소프트'], ['KO', '코카콜라'], ['JNJ', '존슨앤드존슨'], ['PG', '프록터앤드갬블'],
+  ['PEP', '펩시코'], ['O', '리얼티인컴'], ['JPM', 'JP모건체이스'], ['XOM', '엑슨모빌'], ['VZ', '버라이즌'], ['ABBV', '애브비'],
 ];
 
-const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
-const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function getJson(url, headers = {}) {
+async function get(url, headers = {}, as = 'json') {
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch(url, { headers: { ...UA, ...headers }, signal: AbortSignal.timeout(20000) });
-      if (r.ok) return await r.json();
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+      if (r.ok) return as === 'json' ? await r.json() : await r.text();
+      if (r.status === 403 || r.status === 404) return null;
     } catch (e) { /* 다시 시도 */ }
     await sleep(1500 * (i + 1));
   }
   return null;
 }
+const ONLY = process.argv[2] ? process.argv[2].split(',') : null;
+const want = (s) => !ONLY || ONLY.includes(s);
+const builtAt = new Date().toISOString();
+const fileOf = (sym) => join(OUT, sym.replace(/[^A-Za-z0-9.]/g, '_') + '.json');
+const readOld = (sym) => { try { return JSON.parse(readFileSync(fileOf(sym), 'utf8')); } catch (e) { return null; } };
 
-async function yahoo(sym) {
-  const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?period1=946684800&period2=${Math.floor(Date.now() / 1000)}&interval=1mo&events=div%7Csplit`);
-  const r = j && j.chart && j.chart.result && j.chart.result[0];
-  if (!r) return null;
-  const q = r.indicators.quote[0];
-  const months = [];
-  (r.timestamp || []).forEach((t, i) => { const c = q.close[i]; if (c != null && c > 0) months.push([day(t).slice(0, 7), +c.toFixed(4)]); });
-  const divs = Object.values((r.events && r.events.dividends) || {}).sort((a, b) => a.date - b.date).map((d) => [day(d.date), +d.amount.toFixed(6)]);
-  const splits = Object.values((r.events && r.events.splits) || {}).map((s) => [day(s.date), s.splitRatio]);
-  const m = r.meta;
-  return {
-    currency: m.currency, exchange: m.fullExchangeName || m.exchangeName, yahooName: m.longName || m.shortName,
-    price: m.regularMarketPrice, priceDate: day(m.regularMarketTime), months, divs, splits,
-  };
+// ---------- 환율: FRED DEXKOUS ----------
+async function fxFred() {
+  const t = await get('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS', {}, 'text');
+  if (!t) return null;
+  const rows = t.trim().split('\n').slice(1).map((l) => l.trim().split(',')).filter((r) => r[1] && r[1] !== '.' && isFinite(+r[1]));
+  const last = rows[rows.length - 1];
+  return last ? { rate: +last[1], date: last[0], source: 'FRED DEXKOUS (미국 연준 H.10 원/달러)' } : null;
 }
 
-async function naver(code) {
-  const j = await getJson(`https://m.stock.naver.com/api/stock/${code}/integration`, { Referer: 'https://m.stock.naver.com/' });
-  if (!j) return null;
-  const get = (k) => { const x = (j.totalInfos || []).find((v) => v.key === k); return x ? x.value : null; };
-  const num = (s) => (s == null ? null : Number(String(s).replace(/[^\d.-]/g, '')) || null);
-  return { name: j.stockName, dps: num(get('주당배당금')), yieldPct: num(get('배당수익률')), per: num(get('PER')), pbr: num(get('PBR')) };
-}
-
-// ---------- OpenDART (무료 키, 환경변수 DART_API_KEY — 값은 어디에도 찍지 않음) ----------
-// 국내 회사만. ETF 는 DART 회사가 아니라 없음. 종목코드 → DART 고유번호(회사 정보로 맞는지 확인함)
-const DART_CORP = { '005930': '00126380', '005935': '00126380' };
+// ---------- OpenDART ----------
 const DART_KEY = (process.env.DART_API_KEY || '').trim();
-const dnum = (s) => { if (s == null) return null; const t = String(s).replace(/,/g, '').trim(); if (!t || t === '-') return null; const v = Number(t); return isFinite(v) ? v : null; };
 async function dart(path, params) {
   const q = new URLSearchParams({ crtfc_key: DART_KEY, ...params });
-  const j = await getJson(`https://opendart.fss.or.kr/api/${path}?${q}`);
-  if (!j) return { status: 'net' };
-  return j;
+  return (await get(`https://opendart.fss.or.kr/api/${path}?${q}`)) || { status: 'net' };
 }
-async function dartData(code6, isPref) {
-  const corp = DART_CORP[code6];
-  if (!corp || !DART_KEY) return null;
+const REPORTS = ['11013', '11012', '11014', '11011']; // 1분기·반기·3분기·사업
+
+async function dartStock(code, name, corp, isPref) {
   const co = await dart('company.json', { corp_code: corp });
-  if (co.status !== '000' || co.stock_code !== code6.replace(/5$/, '0')) { console.log('  DART 회사 확인 실패', code6, co.status); return null; }
-  const thisYear = new Date().getFullYear();
-  // 가장 최근 사업보고서 연도 찾기 (작년 → 재작년)
-  let last = null;
-  for (const y of [thisYear - 1, thisYear - 2]) {
-    const r = await dart('alotMatter.json', { corp_code: corp, bsns_year: y, reprt_code: '11011' });
-    if (r.status === '000') { last = y; break; }
-  }
-  if (!last) return null;
-  // 배당에 관한 사항: 한 번에 당기·전기·전전기 3년 → 3년씩 건너 9년
-  const div = new Map();
+  if (co.status !== '000' || co.stock_code !== code.replace(/5$/, '0')) { console.log('  DART 회사 확인 실패', code, co.status); return null; }
   const kind = isPref ? '우선주' : '보통주';
-  for (const y of [last, last - 3, last - 6]) {
-    const r = await dart('alotMatter.json', { corp_code: corp, bsns_year: y, reprt_code: '11011' });
-    if (r.status !== '000') continue;
-    const row = (se, knd) => (r.list || []).find((x) => x.se.replace(/\s/g, '') === se && (!knd || x.stock_knd === knd));
-    [['thstrm', 0], ['frmtrm', 1], ['lwfr', 2]].forEach(([col, back]) => {
-      const year = y - back; if (div.has(year)) return;
-      const g = (se, knd) => { const x = row(se, knd); return x ? dnum(x[col]) : null; };
-      div.set(year, {
-        year, dps: g('주당현금배당금(원)', kind), yieldPct: g('현금배당수익률(%)', kind), payoutPct: g('(연결)현금배당성향(%)'),
-        eps: g('(연결)주당순이익(원)'), totalDivM: g('현금배당금총액(백만원)'),
-      });
-    });
-    await sleep(300);
+  const thisYear = new Date().getFullYear();
+  const divs = [], months = [], annual = [], warn = [];
+  let asOf = null;
+  const years = [];
+  for (let y = thisYear - 11; y <= thisYear; y++) { // 10년 성장률을 보려고 11년 전부터
+    const reps = [];
+    for (const rc of REPORTS) {
+      let r;
+      for (let t = 0; t < 3; t++) { // 013 = 자료 없음(아직 안 나온 보고서), 그 밖의 오류는 잠깐 쉬고 다시
+        r = await dart('alotMatter.json', { corp_code: corp, bsns_year: y, reprt_code: rc });
+        if (r.status === '000' || r.status === '013') break;
+        await sleep(2000);
+      }
+      if (r.status !== '000' && r.status !== '013') warn.push(`${y} ${rc} 보고서 못 받음(${r.status})`);
+      reps.push(r.status === '000' ? P.alotRow(r.list, kind) : null);
+      await sleep(100);
+    }
+    if (reps.some(Boolean)) years.push([y, reps]);
   }
+  // 지금 액면가(가장 최근 보고서) 기준으로 액면분할 전 값을 나눔
+  let latestPar = null; // 가장 최근 보고서의 액면가(칸이 비면 그 앞 보고서)
+  for (const [, reps] of years) for (const r of reps) if (r && r.par > 0) latestPar = r.par;
+  const splits = [];
+  for (const [y, reps] of years) {
+    const q = P.quartersFromCumulative(y, reps, latestPar);
+    divs.push(...q.divs); months.push(...q.prices); warn.push(...q.warn);
+    for (const r of reps) if (r && r.periodEnd) asOf = r.periodEnd;
+    if (reps[3]) {
+      const f = reps[3], k = f.par > 0 && latestPar > 0 ? f.par / latestPar : 1;
+      if (k !== 1) splits.push(y);
+      annual.push({ year: y, dps: f.dps == null ? null : f.dps / k, yieldPct: f.yieldPct, payoutPct: f.payoutPct, eps: f.eps == null ? null : Math.round(f.eps / k), totalDivM: f.totalDivM, parAdj: k !== 1 ? k : undefined });
+    }
+  }
+  if (splits.length) warn.unshift(`${splits.join('·')}년 값은 액면분할 전이라 지금 주식 기준으로 나눔`);
+  if (!asOf) return null;
   // 전체 재무제표(연결): 한 번에 당기·전기 2년 → 2년씩 건너 10년
   const fin = new Map();
   const ids = {
@@ -127,85 +117,92 @@ async function dartData(code6, isPref) {
     ocf: 'ifrs-full_CashFlowsFromUsedInOperatingActivities', divPaid: 'ifrs-full_DividendsPaidClassifiedAsFinancingActivities',
   };
   const sj = { revenue: 'IS', op: 'IS', net: 'IS', netOwner: 'IS', assets: 'BS', liabilities: 'BS', equity: 'BS', equityOwner: 'BS', ocf: 'CF', divPaid: 'CF' };
-  for (let y = last; y > last - 10; y -= 2) {
+  const lastFy = annual.length ? annual[annual.length - 1].year : thisYear - 1;
+  for (let y = lastFy; y > lastFy - 10; y -= 2) {
     const r = await dart('fnlttSinglAcntAll.json', { corp_code: corp, bsns_year: y, reprt_code: '11011', fs_div: 'CFS' });
     if (r.status !== '000') continue;
     [['thstrm_amount', 0], ['frmtrm_amount', 1]].forEach(([col, back]) => {
       const year = y - back; if (fin.has(year)) return;
       const o = { year };
-      for (const k in ids) { const x = (r.list || []).find((v) => v.account_id.replace(/^ifrs_/, 'ifrs-full_') === ids[k] && (v.sj_div === sj[k] || (sj[k] === 'IS' && v.sj_div === 'CIS'))); o[k] = x ? dnum(x[col]) : null; }
+      for (const k in ids) { const x = (r.list || []).find((v) => v.account_id.replace(/^ifrs_/, 'ifrs-full_') === ids[k] && (v.sj_div === sj[k] || (sj[k] === 'IS' && v.sj_div === 'CIS'))); o[k] = x ? P.dnum(x[col]) : null; }
       fin.set(year, o);
     });
-    await sleep(300);
+    await sleep(150);
   }
+  const price = months.length ? months[months.length - 1] : null;
   return {
-    corp, name: co.corp_name, lastYear: last, kind,
-    dividends: [...div.values()].sort((a, b) => a.year - b.year),
-    financials: [...fin.values()].sort((a, b) => a.year - b.year),
-    source: 'OpenDART 사업보고서(배당에 관한 사항 alotMatter, 전체 재무제표 연결 fnlttSinglAcntAll)',
+    sym: code, name, kind: 'stock', market: 'KR', currency: 'KRW',
+    exchange: co.corp_cls === 'Y' ? '코스피' : co.corp_cls === 'K' ? '코스닥' : '',
+    asOf, price: price ? price[1] : null, priceDate: price ? price[0] : null, priceKind: 'dart',
+    months, divs, divDateKind: 'period',
+    dart: { corp, name: co.corp_name, kind, lastYear: lastFy, dividends: annual, financials: [...fin.values()].sort((a, b) => a.year - b.year),
+      source: 'OpenDART 정기보고서(배당에 관한 사항 alotMatter, 전체 재무제표 연결 fnlttSinglAcntAll)' },
+    source: 'OpenDART 1분기·반기·3분기·사업보고서', builtAt, warn,
   };
 }
 
-const builtAt = new Date().toISOString();
-const index = [];
-if (!DART_KEY) console.log('DART_API_KEY 없음 — DART 자료는 건너뜀');
-let fx = null;
-const fxRaw = await yahoo('KRW=X');
-if (fxRaw) fx = { rate: fxRaw.price, date: fxRaw.priceDate, source: 'Yahoo Finance KRW=X' };
-
-const ONLY = process.argv[2] ? process.argv[2].split(",") : null; // 예: node tools/build-data.mjs 005930.KS
-for (const [sym, name, kind, market] of LIST) {
-  if (ONLY && !ONLY.includes(sym)) continue;
-  const y = await yahoo(sym);
-  if (!y) { console.log('실패', sym); continue; }
-  const rec = { sym, name, kind, market, ...y, source: 'Yahoo Finance (월봉 종가·배당·분할)', builtAt };
-  if (market === 'KR') {
-    const n = await naver(sym.slice(0, 6));
-    if (n) {
-      // 최근 12개월 배당 합계와 네이버 주당배당금 비교
-      const cut = new Date(y.priceDate); cut.setFullYear(cut.getFullYear() - 1);
-      const ttm = y.divs.filter(([d]) => new Date(d) > cut).reduce((s, [, a]) => s + a, 0);
-      rec.naver = { ...n, ttmYahoo: Math.round(ttm), match: n.dps ? Math.abs(ttm - n.dps) / n.dps < 0.02 : null, source: '네이버 증권 종목 통합정보' };
-      if (n.name) rec.krxName = n.name;
-    }
-    const d = await dartData(sym.slice(0, 6), name.endsWith('우'));
-    if (d) {
-      // DART 주당배당금(사업연도) 과 야후 배당락일 기준 연도 합계 비교
-      for (const r of d.dividends) {
-        const yy = y.divs.filter(([dt]) => +dt.slice(0, 4) === r.year).reduce((s, [, a]) => s + a, 0);
-        r.yahooYear = Math.round(yy * 100) / 100;
-        r.match = r.dps ? Math.abs(yy - r.dps) / r.dps < 0.02 : null;
-      }
-      rec.dart = d;
-      console.log('  DART', d.name, d.lastYear, '배당', d.dividends.map((r) => `${r.year}:${r.dps}${r.match ? '✔' : '✘'}`).join(' '), '재무', d.financials.length, '년');
-    }
+// ---------- SEC EDGAR (연락처가 있을 때만) ----------
+const SEC_UA = (process.env.SEC_USER_AGENT || '').trim();
+async function secStock(tk, name, cikMap) {
+  const cik = cikMap[tk]; if (!cik) return null;
+  const pad = String(cik).padStart(10, '0');
+  let units = null, concept = null;
+  for (const c of ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid']) {
+    const j = await get(`https://data.sec.gov/api/xbrl/companyconcept/CIK${pad}/us-gaap/${c}.json`, { 'User-Agent': SEC_UA });
+    await sleep(150);
+    if (j && j.units && j.units['USD/shares']) { units = j.units['USD/shares']; concept = c; break; }
   }
-  // DART 를 못 받았으면(키 없음·오류) 전에 받아 둔 DART 자료를 그대로 둔다
-  const file = join(OUT, sym.replace(/[^A-Za-z0-9.]/g, '_') + '.json');
-  if (market === 'KR' && !rec.dart) {
-    try { const old = JSON.parse(readFileSync(file, 'utf8')); if (old.dart) { rec.dart = { ...old.dart, kept: true }; console.log('  DART 전 자료 유지', old.dart.lastYear); } } catch (e) { /* 처음 */ }
-  }
-  // 자료 점검: 배당 사이가 400일 넘게 빈 곳(최근 10년), 마지막 배당이 13개월보다 오래됨
-  const warn = [];
-  const ten = new Date(y.priceDate); ten.setFullYear(ten.getFullYear() - 10);
-  for (let i = 1; i < y.divs.length; i++) {
-    const a = new Date(y.divs[i - 1][0]), b = new Date(y.divs[i][0]);
-    if (b > ten && (b - a) / 864e5 > 400) warn.push(`배당 빈 기간 ${y.divs[i - 1][0]} ~ ${y.divs[i][0]}`);
-  }
-  if (y.divs.length && (new Date(y.priceDate) - new Date(y.divs[y.divs.length - 1][0])) / 864e5 > 400) warn.push('최근 13개월 배당 없음');
-  if (rec.naver && rec.naver.match === false) warn.push(`네이버 주당배당금 ${rec.naver.dps} 와 야후 12개월 합계 ${rec.naver.ttmYahoo} 다름`);
-  rec.warn = warn;
-  writeFileSync(file, JSON.stringify(rec));
-  index.push({ sym, name, kind, market, currency: y.currency, price: y.price, priceDate: y.priceDate, divCount: y.divs.length, naverMatch: rec.naver ? rec.naver.match : undefined, warn: warn.length });
-  const nv = rec.naver ? (rec.naver.match == null ? '네이버 비교 불가(ETF)' : `네이버 ${rec.naver.dps} / 야후 ${rec.naver.ttmYahoo} ${rec.naver.match ? '일치' : '다름'}`) : '';
-  console.log('ok', sym, y.currency, y.price, y.priceDate, '배당', y.divs.length, y.divs.length ? y.divs[0][0] : '-', nv, warn.join(' / '));
-  await sleep(400);
+  const divs = units ? P.secQuarters(units) : [];
+  if (!divs.length) return null;
+  return {
+    sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', exchange: 'SEC CIK ' + cik,
+    asOf: divs[divs.length - 1][0], price: null, priceDate: null, priceKind: 'none', months: [], divs, divDateKind: 'fiscal',
+    source: `SEC EDGAR XBRL (${concept}, 회계 분기 기준)`, builtAt, warn: [],
+  };
 }
 
+// ---------- 만들기 ----------
+const index = [];
+const fx = await fxFred();
+console.log('환율', fx ? `${fx.rate} (${fx.date})` : '실패');
+
+if (!DART_KEY) console.log('DART_API_KEY 없음 — 국내 자료는 전에 만든 파일을 그대로 둠');
+for (const [code, name, corp, pref] of KR) {
+  if (!want(code)) continue;
+  let rec = DART_KEY ? await dartStock(code, name, corp, pref) : null;
+  if (!rec) { const old = readOld(code); if (old && old.priceKind === 'dart') { rec = { ...old, kept: true }; console.log('  전 자료 유지', code); } }
+  if (!rec) { console.log('실패', code); continue; }
+  writeFileSync(fileOf(code), JSON.stringify(rec));
+  index.push({ sym: code, name, kind: 'stock', market: 'KR', currency: 'KRW', price: rec.price, priceDate: rec.priceDate, asOf: rec.asOf, divCount: rec.divs.length, warn: rec.warn.length });
+  console.log('ok', code, name, '기준', rec.asOf, '주가(역산)', rec.price, rec.priceDate, '배당', rec.divs.length, '회 |', rec.dart.dividends.map((r) => `${r.year}:${r.dps}`).join(' '), rec.warn.join(' / '));
+}
+
+if (!SEC_UA) console.log('SEC_USER_AGENT 없음 — 미국 주식은 건너뜀(앱에서 내 키·직접 입력으로 계산)');
+else {
+  const t = await get('https://www.sec.gov/files/company_tickers.json', { 'User-Agent': SEC_UA });
+  const cikMap = {}; if (t) for (const v of Object.values(t)) cikMap[v.ticker] = v.cik_str;
+  if (!t) console.log('SEC 목록 실패(연락처 확인 필요)');
+  for (const [tk, name] of US) {
+    if (!want(tk)) continue;
+    let rec = t ? await secStock(tk, name, cikMap) : null;
+    if (!rec) { const old = readOld(tk); if (old && old.priceKind === 'none') { rec = { ...old, kept: true }; console.log('  전 자료 유지', tk); } }
+    if (!rec) { console.log('실패', tk); continue; }
+    writeFileSync(fileOf(tk), JSON.stringify(rec));
+    index.push({ sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', price: null, asOf: rec.asOf, divCount: rec.divs.length, warn: rec.warn.length });
+    console.log('ok', tk, name, '배당', rec.divs.length, '회', rec.divs.slice(-4).map((d) => d.join(':')).join(' '));
+  }
+}
+
+const order = [...KR.map((x) => x[0]), ...US.map((x) => x[0])];
 let list = index;
-if (ONLY) { // 일부만 받았으면 기존 목록에 덮어 넣기 (순서는 LIST 그대로)
-  const old = JSON.parse(readFileSync(join(OUT, 'index.json'), 'utf8')).list;
-  list = LIST.map(([s]) => index.find((x) => x.sym === s) || old.find((x) => x.sym === s)).filter(Boolean);
+if (ONLY) {
+  let old = [];
+  try { old = JSON.parse(readFileSync(join(OUT, 'index.json'), 'utf8')).list || []; } catch (e) { /* 처음 */ }
+  list = order.map((s) => index.find((x) => x.sym === s) || old.find((x) => x.sym === s)).filter(Boolean);
+} else {
+  // 목록에 없는 옛 파일(야후 자료) 지우기
+  const keep = new Set(list.map((x) => x.sym.replace(/[^A-Za-z0-9.]/g, '_') + '.json').concat('index.json'));
+  for (const f of readdirSync(OUT)) if (f.endsWith('.json') && !keep.has(f)) { unlinkSync(join(OUT, f)); console.log('옛 파일 지움', f); }
 }
 writeFileSync(join(OUT, 'index.json'), JSON.stringify({ builtAt, fx, list }, null, 1));
-console.log('끝', index.length, '종목, 환율', fx && fx.rate);
+console.log('끝', list.length, '종목');

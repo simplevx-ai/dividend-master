@@ -57,7 +57,10 @@ th:first-child, td:first-child { text-align: left; }
 thead th { color: var(--muted); font-weight: 600; font-size: 13px; }
 table.sim tr.grp th { text-align: left; padding-top: 14px; color: var(--ink); border-bottom: 2px solid var(--line); }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 14px; }
-.grid2 label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 600; }
+.grid2 label { display: block; font-size: 13.5px; font-weight: 600; }
+.grid2 label > input, .grid2 label > select, .grid2 label > small { display: block; width: 100%; margin-top: 4px; box-sizing: border-box; }
+.grid2 label.chk { display: flex; }
+.grid2 label.chk > input { margin-top: 0; width: auto; }
 label.chk { flex-direction: row; align-items: center; gap: 8px; }
 label.chk input { width: auto; }
 label.inline { display: inline-flex; }
@@ -96,3 +99,6 @@ label.inline { display: inline-flex; }
   table.sim td .up, table.sim td .down { display: block; font-size: 11px; }
   th, td { padding: 6px 5px; }
 }
+
+.tag.input { background: #c77700; }
+.pxrow small.hint, #pxHint { display:block; }

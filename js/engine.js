@@ -74,18 +74,20 @@
   };
 
   /** 종목 자료(rec) 한 장 요약 — 모두 실제 자료에서 계산한 값 */
-  E.summary = function (rec) {
-    const asOf = rec.priceDate;
+  E.summary = function (rec, price) {
+    // asOf: 자료 기준일(마지막 보고 기간 끝). price: 계산에 쓸 주가(직접 넣은 값이 있으면 그것)
+    const asOf = rec.asOf || rec.priceDate || new Date().toISOString().slice(0, 10);
+    if (price === undefined) price = rec.price;
     const marked = E.markSpecials(rec.divs || []);
     const ann = E.annual(marked);
-    const lastYear = +asOf.slice(0, 4) - 1; // 올해는 아직 안 끝났으므로 작년까지
+    const lastYear = asOf.slice(5, 10) === '12-31' ? +asOf.slice(0, 4) : +asOf.slice(0, 4) - 1; // 다 끝난 마지막 해
     const ttm = E.ttm(marked, asOf, false), ttmRegular = E.ttm(marked, asOf, true);
     const freq = E.frequency(rec.divs || [], asOf);
     return {
-      asOf, price: rec.price, currency: rec.currency, marked, annual: ann, lastYear,
+      asOf, price, currency: rec.currency, marked, annual: ann, lastYear,
       ttm, ttmRegular, freq,
-      yieldPct: rec.price > 0 ? ttm / rec.price * 100 : null,
-      yieldRegularPct: rec.price > 0 ? ttmRegular / rec.price * 100 : null,
+      yieldPct: price > 0 ? ttm / price * 100 : null,
+      yieldRegularPct: price > 0 ? ttmRegular / price * 100 : null,
       specials: marked.filter((d) => d.special),
       divCagr5: E.divCagr(ann, lastYear, 5), divCagr10: E.divCagr(ann, lastYear, 10),
       priceCagr5: E.priceCagr(rec.months, 5), priceCagr10: E.priceCagr(rec.months, 10),

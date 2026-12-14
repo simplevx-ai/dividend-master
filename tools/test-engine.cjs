@@ -123,20 +123,61 @@ t('재무 비율: 영업이익률·부채비율·평균 자본 ROE·배당/영�
   assert.equal(E.finRatios([{ year: 2025, revenue: null, op: 1 }])[0].opMargin, null);
 });
 
-// 실제 자료로 시험
-const samsungFile = path.join(__dirname, '..', 'data', '005930.KS.json');
+// 출처 바꾸는 함수
+const P = require('./parse-sources.cjs');
+t('DART 누적 배당 → 분기 배당·역산 주가 (삼성전자 2025 실제 공시값)', () => {
+  const r = (dps, y, d) => ({ dps, yieldPct: y, par: 100, periodEnd: d });
+  const q = P.quartersFromCumulative(2025, [r(365, 0.6, '2025-03-31'), r(732, 1.2, '2025-06-30'), r(1102, 1.3, '2025-09-30'), r(1668, 1.5, '2025-12-31')], 100);
+  assert.deepEqual(q.divs, [['2025-03-31', 365], ['2025-06-30', 367], ['2025-09-30', 370], ['2025-12-31', 566]]);
+  assert.deepEqual(q.prices.map((p) => p[1]), [60833, 61000, 84769, 111200]);
+  assert.equal(q.warn.length, 0);
+});
+t('DART 액면분할 전 값은 지금 액면가 기준으로 나눔 (5,000원 → 100원)', () => {
+  const q = P.quartersFromCumulative(2017, [{ dps: 7000, yieldPct: 0.3, par: 5000 }, { dps: 14000, yieldPct: 0.6, par: 5000 }, { dps: 21000, yieldPct: 0.8, par: 5000 }, { dps: 42500, yieldPct: 1.7, par: 5000 }], 100);
+  assert.deepEqual(q.divs.map((d) => d[1]), [140, 140, 140, 430]);
+  assert.equal(q.divs[0][0], '2017-03-31');
+});
+t('DART 앞뒤 안 맞는 값: 지난해 값을 적은 분기·빈 칸은 빼고 합계는 사업보고서 값', () => {
+  const r = (dps) => ({ dps, yieldPct: null, par: 5000 });
+  const a = P.quartersFromCumulative(2019, [r(690), r(690), r(690), r(670)], 5000); // 연 1회 회사가 분기마다 지난해 값을 적음
+  assert.deepEqual(a.divs.map((d) => d[1]), [670]); assert.equal(a.warn.length, 3);
+  const b = P.quartersFromCumulative(2025, [r(600), r(null), r(null), r(2400)], 5000); // 반기·3분기 칸이 빔
+  assert.deepEqual(b.divs.map((d) => d[1]), [600, 1800]);
+  const c = P.quartersFromCumulative(2026, [r(500), r(1000), null, null], 5000); // 3분기·사업보고서 아직 안 나옴
+  assert.deepEqual(c.divs.map((d) => d[1]), [500, 500]);
+});
+t('DART 보고서 줄 읽기: 주식 종류 칸이 "-"인 회사', () => {
+  const list = [{ se: '주당액면가액(원)', stock_knd: '-', thstrm: '5,000', stlm_dt: '2024-12-31' }, { se: '주당 현금배당금(원)', stock_knd: '-', thstrm: '3,174' }, { se: '주당 현금배당금(원)', stock_knd: '-', thstrm: '-' }, { se: '현금배당수익률(%)', stock_knd: '-', thstrm: '3.50' }];
+  const r = P.alotRow(list, '보통주');
+  assert.equal(r.dps, 3174); assert.equal(r.yieldPct, 3.5); assert.equal(r.par, 5000); assert.equal(r.periodEnd, '2024-12-31');
+  assert.equal(P.alotRow(list, '우선주').dps, null);
+});
+t('SEC 분기 주당배당: 같은 기간은 늦은 값, 4분기 = 1년 - 1~3분기', () => {
+  const u = [
+    { start: '2024-01-01', end: '2024-03-31', val: 0.48, filed: '2024-04-25' },
+    { start: '2024-04-01', end: '2024-06-30', val: 0.485, filed: '2024-07-25' },
+    { start: '2024-04-01', end: '2024-06-30', val: 0.485, filed: '2025-07-25' },
+    { start: '2024-07-01', end: '2024-09-30', val: 0.485, filed: '2024-10-25' },
+    { start: '2024-01-01', end: '2024-06-30', val: 0.965, filed: '2024-07-25' },
+    { start: '2024-01-01', end: '2024-12-31', val: 1.94, filed: '2025-02-20' },
+  ];
+  assert.deepEqual(P.secQuarters(u), [['2024-03-31', 0.48], ['2024-06-30', 0.485], ['2024-09-30', 0.485], ['2024-12-31', 0.49]]);
+});
+
+// 실제 자료로 시험 (DART 로 만든 data/005930.json)
+const samsungFile = path.join(__dirname, '..', 'data', '005930.json');
 if (fs.existsSync(samsungFile)) {
   const rec = JSON.parse(fs.readFileSync(samsungFile, 'utf8'));
   const s = E.summary(rec);
-  t(`삼성전자 실제 자료: 12개월 배당 ${Math.round(s.ttm)}원 = 네이버 ${rec.naver && rec.naver.dps}원, 분기 배당`, () => {
-    assert.equal(Math.round(s.ttm), rec.naver.dps);
+  t(`삼성전자 DART 자료: 분기 배당, 연도별 합계 = 사업보고서 주당배당금(${rec.dart.dividends.length}년)`, () => {
     assert.equal(s.freq, 4);
-    assert.ok(s.specials.length >= 1, '특별 배당을 찾아야 함');
-    assert.ok(s.ttmRegular < s.ttm);
-  });
-  if (rec.dart) t(`삼성전자 DART 주당배당금 ${rec.dart.dividends.length}년이 야후 연도 합계와 모두 일치`, () => {
-    assert.ok(rec.dart.dividends.length >= 5);
-    assert.ok(rec.dart.dividends.every((r) => r.match === true), rec.dart.dividends.filter((r) => !r.match).map((r) => r.year).join(','));
+    assert.ok(s.ttm > 0 && rec.price > 0);
+    for (const r of rec.dart.dividends) {
+      const a = s.annual.find((x) => x.year === r.year);
+      assert.ok(a && Math.abs(a.total - r.dps) < 0.6, `${r.year}: 분기 합 ${a && a.total} ≠ ${r.dps}`);
+    }
+    assert.equal(rec.dart.dividends.find((r) => r.year === 2025).dps, 1668);
+    assert.ok(s.specials.length >= 1, '2020년 특별 배당을 찾아야 함');
     assert.ok(rec.dart.financials.length >= 5 && rec.dart.financials.every((f) => f.revenue > 0));
   });
   t('삼성전자 1억 원 20년: C ≥ B ≥ A, 값이 모두 숫자', () => {
@@ -147,7 +188,15 @@ if (fs.existsSync(samsungFile)) {
     assert.ok([last('A'), last('B'), last('C')].every(Number.isFinite));
     console.log('   20년 뒤(원):', 'A', Math.round(last('A')).toLocaleString(), 'B', Math.round(last('B')).toLocaleString(), 'C', Math.round(last('C')).toLocaleString());
   });
-} else console.log('건너뜀: data/005930.KS.json 없음 (node tools/build-data.mjs 먼저)');
+  t('직접 넣은 주가로 요약하면 배당수익률이 그 주가 기준', () => {
+    const s2 = E.summary(rec, 100000);
+    near(s2.yieldPct, s.ttm / 100000 * 100);
+  });
+  t('공개 자료에 야후·네이버 흔적 없음', () => {
+    const dir = path.join(__dirname, '..', 'data');
+    for (const f of fs.readdirSync(dir)) { const txt = fs.readFileSync(path.join(dir, f), 'utf8'); assert.ok(!/yahoo|naver/i.test(txt), f); }
+  });
+} else console.log('건너뜀: data/005930.json 없음 (node tools/build-data.mjs 먼저)');
 
 console.log(`\n결과: 통과 ${pass}, 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

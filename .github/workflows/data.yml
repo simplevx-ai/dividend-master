@@ -17,7 +17,8 @@ jobs:
           node-version: 22
       - run: node tools/build-data.mjs
         env:
-          DART_API_KEY: ${{ secrets.DART_API_KEY }}   # 없으면 DART만 건너뜀
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}       # 없으면 전에 만든 국내 자료 그대로
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}   # SEC 연락처(이름+메일). 없으면 미국 주식 건너뜀
       - run: node tools/test-engine.cjs
       - name: 바뀐 자료 저장
         run: |
