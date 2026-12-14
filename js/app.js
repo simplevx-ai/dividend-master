@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.6.3';
+  const APP_VERSION = '0.7.0';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -62,13 +62,13 @@
   const isKR = () => !!state.rec && state.rec.currency === 'KRW';
   const fxRate = () => (isKR() ? 1 : state.index.fx ? state.index.fx.rate : 0);
   const pxText = (v) => (v ? (isKR() ? Math.round(v).toLocaleString('ko-KR') : String(v)) : '');
-  const PXTAG = { dart: ['calc', '참고'], av: ['real', '실제'], krx: ['real', '실제'], toss: ['real', '실제'], naver: ['real', '실제'], yahoo: ['real', '실제'], input: ['input', '입력'], none: ['input', '입력'] };
+  const PXTAG = { dart: ['calc', '참고'], av: ['real', '실제'], krx: ['real', '실제'], toss: ['real', '실제'], naver: ['real', '실제'], yahoo: ['real', '실제'], rank: ['calc', '참고'], input: ['input', '입력'], none: ['input', '입력'] };
   const SRC = { toss: '토스 개인 통로', naver: '네이버', yahoo: '야후', krx: '공공데이터포털', av: '알파밴티지' };
   const dayWord = (k) => `${+k.day.slice(5, 7)}월 ${+k.day.slice(8, 10)}일 ${k.hm}`;
   const tossAge = () => (state.pxKind === 'toss' ? E.tossAge(state.pxDate, Date.now()) : null);
   // 이 가격을 부르는 말: 참고 가격 / 지난 가격 / 지금 가격
-  const pxWord = () => { const a = tossAge(); return state.pxKind === 'dart' ? '참고 가격' : a && a.kind === 'old' ? '지난 가격' : '지금 가격'; };
-  const pxIsRef = () => state.pxKind === 'dart' || (tossAge() || {}).kind === 'old';
+  const pxWord = () => { const a = tossAge(); return state.pxKind === 'dart' || state.pxKind === 'rank' ? '참고 가격' : a && a.kind === 'old' ? '지난 가격' : '지금 가격'; };
+  const pxIsRef = () => state.pxKind === 'dart' || state.pxKind === 'rank' || (tossAge() || {}).kind === 'old';
   function pxLabel() {
     const r = state.rec, at = state.pxTime ? ` · ${state.pxTime}에 받음` : '', ta = tossAge();
     if (ta) return ta.kind === 'fresh' ? `오늘 가격(토스, ${ta.hm} 기준) · 내 개인 통로`
@@ -78,6 +78,7 @@
     if (state.pxKind === 'naver') return `네이버 ${m.st === 'OPEN' ? '장중 가격' : m.st === 'CLOSE' ? '장 마감 가격' : '현재가'}${k ? ` (${dayWord(k)} 거래)` : ''}${got}`;
     if (state.pxKind === 'yahoo') return `야후 마지막 거래가${k ? ` (${dayWord(k)} 한국 시간)` : ''}${got}`;
     return {
+      rank: `배당률 순위 자료 가격(${rankTime(state.pxDate)} 기준) — 지금 가격 아님`,
       dart: `DART 시가배당률로 거꾸로 계산한 ${r.priceDate} 무렵 값 — 지금 가격 아님`,
       av: `알파밴티지 ${state.pxDate} 마지막 거래가(내 키, 실시간 아님)${at}`,
       krx: `공공데이터포털(금융위원회) ${state.pxDate} 종가(내 키, 하루 늦음)${at}`,
@@ -110,9 +111,9 @@
   }
   function setPrice(px, kind, date, t) {
     state.px = px > 0 ? px : null; state.pxKind = px > 0 ? kind : 'none'; state.pxDate = date || null; state.pxMeta = null;
-    state.pxTime = px > 0 && kind !== 'dart' && kind !== 'toss' ? hhmm(t) : null;
+    state.pxTime = px > 0 && kind !== 'dart' && kind !== 'toss' && kind !== 'rank' ? hhmm(t) : null;
   }
-  const recPrice = (r) => { if (r.price > 0) setPrice(r.price, r.priceKind === 'dart' ? 'dart' : 'av', r.priceDate); else setPrice(null, 'none'); };
+  const recPrice = (r) => { if (r.price > 0) setPrice(r.price, r.priceKind === 'dart' || r.priceKind === 'rank' ? r.priceKind : 'av', r.priceDate); else setPrice(null, 'none'); };
   function show(rec) {
     state.rec = rec; state.buyPx = null; state.help = '';
     recPrice(rec);
@@ -120,7 +121,7 @@
     $('q').value = ''; $('results').innerHTML = '';
     setDefaults();
     renderAll();
-    if (rec.manual) return;
+    if (rec.manual && !rec.fromRank) return;
     quoteChain(rec);
   }
   // 지금 가격 순서(앞에서 실패·시간 초과·값 이상이면 다음으로):
@@ -149,7 +150,7 @@
     if (id !== chainId) return;
     state.tried = fails;
     if (stale) { applyQuote(code, 'toss', stale); return; }
-    if (fails.length) state.help = '⚠ 지금 가격을 못 받았습니다. ' + (state.pxKind === 'dart' ? '참고 가격을 보여 줍니다. ' : '') + '증권사 앱에서 본 가격을 "가격 직접 넣기" 칸에 넣어도 됩니다.';
+    if (fails.length) state.help = '⚠ 지금 가격을 못 받았습니다. ' + (pxIsRef() ? '참고 가격을 보여 줍니다. ' : '') + '증권사 앱에서 본 가격을 "가격 직접 넣기" 칸에 넣어도 됩니다.';
     if (state.rec && state.rec.sym === code) renderNow();
   }
   // 시간 제한(기본 5초) 붙인 JSON 받기
@@ -347,7 +348,7 @@
   function renderNow() {
     const rec = state.rec, s = state.sum, cur = rec.currency, fx = fxRate(), px = state.px, kr = cur === 'KRW';
     $('manualBox').hidden = !rec.manual;
-    $('sumHead').innerHTML = `<h2>${esc(rec.name)}</h2><span class="muted">${rec.manual ? '직접 입력 · ' + (kr ? '원' : '달러') : esc(rec.sym) + (rec.exchange ? ' · ' + esc(rec.exchange) : '')}</span>`;
+    $('sumHead').innerHTML = `<h2>${esc(rec.name)}</h2><span class="muted">${rec.fromRank ? esc(rec.sym) + ' · ' + esc(rec.exchange) + ' · 배당률 순위에서 연 종목' : rec.manual ? '직접 입력 · ' + (kr ? '원' : '달러') : esc(rec.sym) + (rec.exchange ? ' · ' + esc(rec.exchange) : '')}</span>`;
     const [tc, tt] = PXTAG[state.pxKind], ref = pxIsRef();
     const krw = !kr && fx && px ? ` <span class="muted small">(약 ${num(px * fx)}원)</span>` : '';
     $('pxShow').innerHTML = `<small>${ref ? pxWord() : '지금 1주 가격'} <span class="tag ${tc}">${tt}</span></small>
@@ -360,7 +361,8 @@
     // 앞 출처가 실패해서 다음 출처로 받았으면 무엇이 안 됐는지 작게 보여 줌
     if (!help && !rec.manual && state.pxKind !== 'input' && state.tried && state.tried.length) help = '먼저 시도: ' + state.tried.join(' · ');
     if (help.startsWith('⚠') && state.tried && state.tried.length) help += ' (시도: ' + state.tried.join(' · ') + ')';
-    if (rec.manual) help = '증권사 앱에서 본 지금 가격과 1년 배당(분배금)을 넣으면 아래 계산이 같이 바뀝니다.';
+    if (rec.fromRank) help = [help, `1년 배당·주기는 배당률 순위 자료(${rec.source})로 채웠습니다${rec.freqNote || ''}. 이 종목은 10년 배당 기록이 없습니다. 증권사 앱 값으로 바꿔도 됩니다.`].filter(Boolean).join(' · ');
+    else if (rec.manual) help = '증권사 앱에서 본 지금 가격과 1년 배당(분배금)을 넣으면 아래 계산이 같이 바뀝니다.';
     $('pxHelp').innerHTML = html ? help : help.startsWith('⚠') ? `<span class="warn">${esc(help)}</span>` : esc(help);
 
     const t = taxRate(), dps = s.ttm, net = dps * (1 - t);
@@ -565,15 +567,74 @@
       <p>매수 수수료만 넣었고 매도 비용·환율 변화·금융소득종합과세는 넣지 않았습니다. 공부용 계산이며 결과를 보장하지 않습니다.</p>`;
   }
 
+  // ---------- 배당률 순위 ----------
+  const RR = window.RankRules;
+  const rank = { doc: null, mk: 'kospi', busy: null, err: '' };
+  const MK = { kospi: ['코스피', 'KRW'], kosdaq: ['코스닥', 'KRW'], nasdaq: ['나스닥', 'USD'] };
+  const rankTime = (iso) => { if (!iso) return '-'; const d = new Date(iso); return isNaN(d) ? String(iso) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hhmm(d)}`; };
+  function loadRank() {
+    if (rank.doc || rank.busy) return rank.busy;
+    rank.busy = fetch('data/rank.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('응답 ' + r.status); return r.json(); })
+      .then((d) => { rank.doc = d; rank.err = ''; }).catch((e) => { rank.err = '순위 자료를 못 받았습니다(데이터 없음). ' + e.message; })
+      .finally(() => { rank.busy = null; renderRank(); });
+    return rank.busy;
+  }
+  const FREQ = (n) => (n === 12 ? '매달' : n === 4 ? '분기(4번)' : n === 2 ? '반기(2번)' : n === 1 ? '1년 1번' : n ? '1년 ' + n + '번' : '자료 없음');
+  const SPIKE = { new: '지난 3년 배당 없음', up: '지난 3년보다 2배↑', irr: '특별배당 포함 가능' };
+  function rankRows() { return RR.rankRows(rank.doc[rank.mk], { reit: $('rkReit').checked, spike: $('rkSpike').checked }).slice(0, 20); }
+  function chkText(r, us) {
+    const c = r.chk;
+    if (!c) return us ? '<span class="muted">자료 없음</span>' : '<span class="muted">상위 5개만 확인</span>';
+    if (c.src === 'DART') return c.ok ? `<span class="up">✔</span> DART ${c.year} 같음` : `<span class="warn">⚠ DART ${c.year} ${num(c.dps)}원</span><small>최근 1년에 중간·특별배당이 더해졌거나 기준이 다를 수 있음</small>`;
+    return c.ok ? `<span class="up">✔</span> 야후 1년 합 $${c.sum}` : `<span class="warn">⚠ 야후 1년 합 $${c.sum}</span><small>배당을 바꿨거나 특별배당이 있었을 수 있음</small>`;
+  }
+  function renderRank() {
+    const d = rank.doc;
+    $('rankAt').innerHTML = rank.err ? `<span class="warn">${esc(rank.err)}</span>`
+      : !d ? '순위 자료를 받는 중…'
+        : `만든 시각 ${rankTime(d.builtAt)} · 출처 ${esc(d.src)} · 평일 자동 갱신(실시간 아님)${d.krOld || d.usOld ? ' · <span class="warn">일부는 지난 자료</span>' : ''}`;
+    document.querySelectorAll('[data-rmk]').forEach((b) => b.classList.toggle('on', b.dataset.rmk === rank.mk));
+    $('usHow').hidden = rank.mk !== 'nasdaq';
+    if (!d || !d[rank.mk]) { $('rankTable').innerHTML = ''; return; }
+    const us = rank.mk === 'nasdaq', cur = MK[rank.mk][1], rows = rankRows();
+    const m = (v, px) => (v == null ? '자료 없음' : cur === 'KRW' ? num(v) + '원' : '$' + (px ? Number(v).toFixed(2) : v));
+    $('rankTable').innerHTML = `<table class="rank"><thead><tr><th>순위</th><th>종목</th><th>가격</th><th>1년 주당 배당</th><th>배당률</th><th>주기</th><th>${us ? '지급일' : '기준(연.월)'}</th><th>확인</th></tr></thead><tbody>${
+      rows.map((r, i) => `<tr data-rank="${rank.mk}:${esc(r.c)}"><td>${i + 1}</td><td><b>${esc(r.n)}</b>${r.reit ? '<span class="tag reit">리츠</span>' : ''}${r.spike ? `<span class="tag special">${SPIKE[r.spike] || '튄 배당'}</span>` : ''}<small>${esc(r.c)}${us && r.ind ? ' · ' + esc(r.ind) : ''}</small></td>
+        <td>${m(r.px, 1)}</td><td>${m(r.dps)}</td><td><b>${r.y != null ? num(r.y, 2) + '%' : '자료 없음'}</b></td><td>${FREQ(r.freq)}</td>
+        <td>${us ? (r.pay ? esc(r.pay.slice(5).replace('-', '/')) : '자료 없음') : r.base ? esc(String(r.base).replace(/\.$/, '')) : '자료 없음'}</td><td>${chkText(r, us)}</td></tr>`).join('')
+    }</tbody></table>${rows.length < 20 ? `<p class="small muted">기준에 맞는 종목이 ${rows.length}개뿐입니다.${$('rkReit').checked && $('rkSpike').checked ? '' : ' 리츠·튄 배당을 넣으면 더 나옵니다.'}</p>` : ''}`;
+    const dr = d.drop && d.drop[rank.mk] ? Object.entries(d.drop[rank.mk]).map(([k, v]) => `${esc(k)} ${v}개`).join(', ') : '';
+    $('rankRules').innerHTML = `<ul class="info">${(d.rules[us ? 'us' : 'kr'] || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p>뺀 종목: ${dr || '자료 없음'}</p>
+      <p>가격·1년 배당·배당률은 ${esc(d.src)}(만든 시각 값)입니다. ${us ? '1년 배당은 네이버가 보여 주는 연간 배당(보통 최근 배당 × 1년 횟수)입니다. 주기·확인 칸은 야후 배당 기록(지난 1년)으로 셌고, 네이버 1년 배당과 25% 넘게 다르면 ⚠로 표시합니다.' : '1년 배당은 네이버가 보여 주는 최근 연간 배당, "기준"은 네이버가 표시한 배당 기준 연·월입니다. 주기는 야후 배당 기록(지난 1년)으로 셌고, 순위 위 5개는 OpenDART 사업보고서의 보통주 주당 배당과 비교해 10% 넘게 다르면 ⚠로 표시합니다.'} 못 받은 값은 "자료 없음"입니다.</p>`;
+  }
+  async function openRank(key) {
+    const [mk, code] = key.split(':'), r = rank.doc && (rank.doc[mk] || []).find((x) => x.c === code);
+    if (!r) return;
+    goTab('now');
+    if (state.index.list.some((x) => x.sym === code) && await pick(code)) return; // 10년 자료가 있는 종목
+    const cur = MK[mk][1];
+    $('mName').value = r.n; $('mCur').value = cur; $('mDps').value = r.dps != null ? String(r.dps) : '';
+    const f = [1, 2, 3, 4, 12].includes(r.freq) ? r.freq : cur === 'USD' ? 4 : 1;
+    $('mFreq').value = String(f);
+    show({ sym: code, name: r.n, manual: true, fromRank: true, market: cur === 'KRW' ? 'KR' : 'US', currency: cur, exchange: MK[mk][0],
+      divs: [], months: [], price: r.px, priceKind: 'rank', priceDate: rank.doc.builtAt, source: `${rank.doc.src}, ${rankTime(rank.doc.builtAt)}`,
+      freqNote: r.freq ? '' : ` — 주기 자료가 없어 ${f}번으로 넣었으니 확인하세요`, warn: [] });
+  }
+  ['rkReit', 'rkSpike'].forEach((id) => $(id).addEventListener('change', renderRank));
+
   // ---------- 이벤트 ----------
   const goTab = (name) => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
     document.querySelectorAll('.pane').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
+    if (name === 'rank') loadRank();
     if (name !== 'info') paintQr(false); // 다른 탭으로 가면 QR 숨김
     if (state.rec) { if (name === 'sim') renderSim(); if (name === 'hist') renderHist(); } // 숨어 있던 그래프를 지금 너비로 다시 그림
   };
   document.addEventListener('click', (e) => {
     const m = e.target.closest('[data-manual]'); if (m) { pickManual(); return; }
+    const rm = e.target.closest('[data-rmk]'); if (rm) { rank.mk = rm.dataset.rmk; renderRank(); return; }
+    const rr = e.target.closest('[data-rank]'); if (rr) { openRank(rr.dataset.rank); return; }
     const a = e.target.closest('[data-av]'); if (a) { avLoad(a.dataset.av); return; }
     const b = e.target.closest('[data-sym]'); if (b) { pick(b.dataset.sym); return; }
     if (e.target.closest('[data-goinfo]')) { goTab('info'); $(isKR() ? 'krKey' : 'avKey').focus(); return; }
@@ -587,7 +648,7 @@
     if (!state.rec) return;
     const v = parseNum($('px').value);
     if (v > 0) setPrice(v, 'input');
-    else if (state.pxKind === 'input') { recPrice(state.rec); if (!state.rec.manual) quoteChain(state.rec); }
+    else if (state.pxKind === 'input') { recPrice(state.rec); if (!state.rec.manual || state.rec.fromRank) quoteChain(state.rec); }
     if (!(state.buyPx > 0)) $('bPx').value = pxText(state.px);
     renderMoney();
   });
@@ -651,9 +712,9 @@
   });
   // 화면을 보고 있으면 5분마다 지금 가격을 다시 받음, 1분마다 '몇 시 기준'을 다시 그림
   setInterval(() => {
-    if (document.visibilityState !== 'visible' || !state.rec || state.rec.manual || state.pxKind === 'input') return;
+    if (document.visibilityState !== 'visible' || !state.rec || (state.rec.manual && !state.rec.fromRank) || state.pxKind === 'input') return;
     if (Date.now() - (state.pxGot || 0) > 5 * 60e3) quoteChain(state.rec, true);
     else if (state.pxKind === 'toss') renderNow();
   }, 60e3);
-  window.DM = { state, simParams, buyParams, applyQuote, relay }; // 점검용
+  window.DM = { state, simParams, buyParams, applyQuote, relay, rank }; // 점검용
 })();

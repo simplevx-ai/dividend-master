@@ -19,6 +19,11 @@ jobs:
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}       # 없으면 전에 만든 국내 자료 그대로
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}   # SEC 연락처(이름+메일). 없으면 미국 주식 건너뜀
+      - name: 배당률 순위(네이버 목록 + 야후 주기, DART 키 있으면 상위 5개 확인)
+        run: node tools/build-rank.mjs
+        timeout-minutes: 15
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}       # 없으면 전에 확인한 값 유지
       - run: node tools/test-engine.cjs
       - name: 바뀐 자료 저장
         run: |

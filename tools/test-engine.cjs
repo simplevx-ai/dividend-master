@@ -371,5 +371,54 @@ if (fs.existsSync(samsungFile)) {
   });
 } else console.log('건너뜀: data/005930.json 없음 (node tools/build-data.mjs 먼저)');
 
+{
+  const RR = require('../js/rank-rules.js');
+  t('순위 거르기: 우선주·스팩·작은 종목은 빼고 보통주는 남김', () => {
+    const ok = { c: '033780', n: 'KT&G', px: 160000, dps: 6000, y: 3.75, mcap: 2e13, tv: 5e10, end: 'stock' };
+    assert.equal(RR.krDrop(ok), null);
+    assert.equal(RR.krDrop({ ...ok, c: '005935', n: '삼성전자우' }), '우선주');
+    assert.equal(RR.krDrop({ ...ok, c: '019680', n: '대교우B' }), '우선주');
+    assert.equal(RR.krDrop({ ...ok, n: '하나30호스팩' }), '스팩');
+    assert.equal(RR.krDrop({ ...ok, mcap: 500e8 }), '시가총액 1,000억 원 미만');
+    assert.equal(RR.krDrop({ ...ok, tv: 5e7 }), '하루 거래대금 1억 원 미만');
+    assert.equal(RR.krDrop({ ...ok, dps: null }), '배당·가격 자료 없음');
+    const us = { c: 'PEP', ne: 'PepsiCo Inc', px: 140, dps: 5.6, y: 4, mcap: 2e11, end: 'stock', ind: '음료' };
+    assert.equal(RR.usDrop(us), null);
+    for (const ne of ['Strategy 10 00 Perpetual Stride Prf Shs', 'Icahn Enterprises Units', 'Alphabet Dep Shs Repstg 1 20Th', 'Plains GP Holdings Limited Partner Inter'])
+      assert.ok(RR.usDrop({ ...us, ne }), ne);
+    assert.ok(RR.usDrop({ ...us, ind: '폐쇄형 펀드' }));
+    assert.equal(RR.usDrop({ ...us, mcap: 1e9 }), '시가총액 20억 달러 미만');
+  });
+  t('순위: 튄 배당·리츠 표시와 켜고 끄기', () => {
+    assert.equal(RR.spike(400, [0, 0, 0]), 'new');
+    assert.equal(RR.spike(15010, [5500, 4000, 500]), 'up');
+    assert.equal(RR.spike(4200, [2200, 2200, 2200]), false);
+    assert.ok(RR.isReitKR('NH프라임리츠') && !RR.isReitKR('KT&G'));
+    assert.ok(RR.isReitUS('특수 REITs') && !RR.isReitUS('은행'));
+    const rows = [{ c: 'a', y: 9, reit: true }, { c: 'b', y: 8, spike: 'up' }, { c: 'c', y: 5 }, { c: 'd', y: 7 }];
+    assert.deepEqual(RR.rankRows(rows, {}).map((r) => r.c), ['d', 'c']);
+    assert.deepEqual(RR.rankRows(rows, { reit: true, spike: true }).map((r) => r.c), ['a', 'b', 'd', 'c']);
+  });
+  t('순위: 야후 배당 기록으로 1년 횟수·합계·특별배당', () => {
+    const now = Date.parse('2026-12-14T00:00:00Z'), d = (s, a) => ({ t: Date.parse(s), a });
+    const q = [d('2025-11-10', 1), d('2026-02-10', 1), d('2026-05-10', 1), d('2026-08-10', 1), d('2026-11-10', 1.1)];
+    const f = RR.yahooFacts(q, now);
+    assert.equal(f.n12, 4); assert.equal(f.freq, 4); assert.equal(f.sum12, 4.1); assert.equal(f.irregular, false);
+    assert.equal(RR.yahooFacts([...q, d('2026-12-01', 5)], now).irregular, true);
+    assert.equal(RR.yahooFacts([], now).freq, null);
+    assert.deepEqual(RR.compare(4200, 2400, 0.1), { diff: 0.75, ok: false });
+    assert.deepEqual(RR.compare(206, 206, 0.1), { diff: 0, ok: true });
+    assert.deepEqual(RR.compare(null, 2, 0.1), { diff: null, ok: null });
+  });
+  t('순위 자료 파일 모양(있으면)', () => {
+    const f = path.join(__dirname, '..', 'data', 'rank.json');
+    if (!fs.existsSync(f)) return;
+    const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+    for (const mk of ['kospi', 'kosdaq', 'nasdaq']) {
+      assert.ok(Array.isArray(d[mk]) && d[mk].length >= 20, mk);
+      for (const r of d[mk]) { assert.ok(r.c && r.n && r.y > 0 && r.dps > 0 && r.px > 0, mk + ' ' + r.c); assert.equal(mk === 'nasdaq' ? RR.usDrop(r) : RR.krDrop({ ...r, end: 'stock' }), null, r.c); }
+    }
+  });
+}
 console.log(`\n결과: 통과 ${pass}, 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

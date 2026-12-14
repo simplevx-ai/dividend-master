@@ -28,6 +28,7 @@
 
 <nav class="tabs" role="tablist">
   <button class="tab on" data-tab="now" role="tab">한눈에·계산</button>
+  <button class="tab" data-tab="rank" role="tab">배당률 순위</button>
   <button class="tab" data-tab="hist" role="tab">배당 기록</button>
   <button class="tab" data-tab="sim" role="tab">장기 복리</button>
   <button class="tab" data-tab="info" role="tab">앱 정보</button>
@@ -43,7 +44,7 @@
         <label>종목 이름 <span class="tag input">입력</span><input id="mName" type="text" value="직접 입력 종목"></label>
         <label>통화<select id="mCur"><option value="KRW">원(국내)</option><option value="USD">달러(미국)</option></select></label>
         <label>1주당 1년 배당 <span class="tag input">입력</span><input id="mDps" type="text" inputmode="decimal" placeholder="예: 1500 또는 2.6"></label>
-        <label>1년 지급 횟수<select id="mFreq"><option value="1">1번</option><option value="2">2번</option><option value="4" selected>4번(분기)</option><option value="12">12번(매달)</option></select></label>
+        <label>1년 지급 횟수<select id="mFreq"><option value="1">1번</option><option value="2">2번</option><option value="3">3번</option><option value="4" selected>4번(분기)</option><option value="12">12번(매달)</option></select></label>
       </div>
     </div>
     <div id="sumCard" class="card">
@@ -84,6 +85,34 @@
   </section>
 
   <!-- 배당 기록 -->
+  <section id="tab-rank" class="pane">
+    <div class="card">
+      <h3>배당률 순위 <span class="tag real">실제</span></h3>
+      <p id="rankAt" class="small muted">순위 자료를 받는 중…</p>
+      <div class="rank-mk" role="tablist">
+        <button class="chip on" data-rmk="kospi">코스피 20</button><button class="chip" data-rmk="kosdaq">코스닥 20</button><button class="chip" data-rmk="nasdaq">나스닥 20</button>
+      </div>
+      <p class="rank-opt small"><label><input type="checkbox" id="rkReit"> 리츠 넣기</label> <label><input type="checkbox" id="rkSpike"> 튄 배당 넣기</label></p>
+      <div id="rankTable" class="tablewrap"></div>
+      <p class="small muted">종목을 누르면 "한눈에·계산"에서 그 종목을 엽니다. 10년 배당 기록이 없는 종목은 순위 자료의 1년 배당으로 채워 열고, 지금 가격은 네이버·야후에서 다시 받습니다.</p>
+      <details class="crash"><summary>거르는 기준·출처·확인 방법</summary><div id="rankRules" class="small"></div></details>
+      <p class="small warn">공부용 자료입니다. 매수 추천이나 투자 권유가 아닙니다. 배당은 회사가 줄이거나 멈출 수 있고, 배당률이 높은 까닭이 주가가 크게 내려서일 수도 있습니다.</p>
+    </div>
+    <div class="card" id="usHow">
+      <h3>미국 주식, 사서 갖고 있으면 배당은 이렇게 들어옵니다</h3>
+      <ol class="info">
+        <li><b>배당락일 전날까지 사야 받습니다.</b> 미국은 2024년 5월 28일부터 결제가 다음 날(T+1)이라 보통 <b>배당락일 = 기준일</b>입니다. 배당락일 당일이나 그 뒤에 사면 이번 배당은 못 받습니다. 날짜는 미국 날짜 기준이고, 미국 장은 한국 시간 밤에 열립니다.</li>
+        <li><b>순서:</b> 회사 발표 → 배당락일·기준일 → 지급일. 지급일은 보통 기준일 뒤 몇 주이고 회사마다 다릅니다. 배당락일에는 보통 배당만큼 주가가 내려 시작합니다.</li>
+        <li><b>횟수:</b> 미국 회사는 보통 분기마다(1년 4번) 줍니다. 매달·반기·1년 1번 주는 회사도 있습니다(위 표의 "주기" 칸).</li>
+        <li><b>돈은 달러로</b> 내 증권사 계좌에 들어옵니다(국내 증권사는 하루~며칠 늦게 보일 수 있음). 원화로 바꾸면 그때 환율에 따라 금액이 달라집니다.</li>
+        <li><b>세금:</b> 한국에 사는 사람은 한미 조세조약에 따라 미국에서 <b>15%를 떼고</b> 줍니다(증권사에 W-8BEN 서류가 내 있어야 함, 보통 계좌 만들 때 냄). 국내 배당세율 14%보다 높아서 국내에서 따로 더 떼지는 않습니다.</li>
+        <li><b>1년 이자·배당이 2,000만 원을 넘으면</b> 넘는 부분은 다른 소득과 합쳐 세금을 매깁니다(금융소득 종합과세, 다음 해 5월 신고). 미국에서 낸 세금은 외국납부세액공제로 뺄 수 있습니다. 해외 배당은 2,000만 원 이하라도 신고 대상인지 확인이 필요할 수 있습니다.</li>
+        <li><b>배당 재투자(DRIP)</b>는 증권사마다 다릅니다. 자동으로 다시 사 주는 곳도, 안 해 주는 곳도 있으니 내 증권사에 확인하세요.</li>
+      </ol>
+      <p class="small muted">2026년 12월에 확인한 내용입니다. 규칙은 바뀔 수 있으니 실제 신고·거래 전에는 공식 안내로 확인하세요: <a href="https://www.investor.gov/introduction-investing/investing-basics/glossary/ex-dividend-dates-when-are-you-entitled-stock-and" target="_blank" rel="noopener">미국 SEC Investor.gov 배당락일 설명</a> · <a href="https://www.nts.go.kr" target="_blank" rel="noopener">국세청</a>(국세상담센터 126) · 내 증권사.</p>
+    </div>
+  </section>
+
   <section id="tab-hist" class="pane">
     <div id="histCard" class="card"><p class="muted">종목을 고르면 배당 기록이 나옵니다.</p></div>
     <div class="card">
@@ -173,6 +202,12 @@
       <p class="muted small">전 영업일 종가입니다(그다음 영업일 오후 1시 뒤 갱신, 실시간 아님). 공공누리 4유형이라 이 기기에서 내가 보는 데만 씁니다. 키와 가격은 이 기기에만 저장됩니다.</p>
       <div class="grid2"><label>키 <span class="tag input">입력</span><input id="krKey" type="password" autocomplete="off" placeholder="여기에 본인 키를 붙여 넣기"></label></div>
       <p class="muted small" id="krState"></p>
+      <h3 style="margin-top:16px">v0.7.0에서 바뀐 점</h3>
+      <ul class="info">
+        <li>새 탭 "배당률 순위": 코스피·코스닥·나스닥 배당률 상위 20개(가격·1년 배당·배당률·주기·기준·교차 확인). 평일 자동 갱신, 실시간 아님.</li>
+        <li>보통주만, 작은 종목 빼기, 리츠·튄 배당은 표시해서 켜고 끔. 기준은 탭의 "거르는 기준"에 있습니다.</li>
+        <li>종목을 누르면 "한눈에·계산"에서 엶. 나스닥을 고르면 미국 배당 받는 순서·세금 설명이 나옵니다.</li>
+      </ul>
       <h3 style="margin-top:16px">v0.6.3에서 바뀐 점</h3>
       <ul class="info">
         <li>기본 가격은 누구나 네이버·야후입니다. 토스 개인 통로는 연결했을 때만 쓰는 예비(네이버·야후가 다 안 될 때)입니다.</li>
@@ -204,6 +239,7 @@
 </main>
 
 <script src="js/engine.js"></script>
+<script src="js/rank-rules.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/app.js"></script>
