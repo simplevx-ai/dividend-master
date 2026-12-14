@@ -2,15 +2,17 @@
 /* 깃허브에 개인정보(메일 주소·키)가 올라가지 않게 막는 검사.
  *   node tools/check-secrets.cjs         커밋할(스테이지된) 파일만 검사 — .githooks/pre-commit 이 부름
  *   node tools/check-secrets.cjs --all   저장소에 있는 모든 파일 검사
- * 막는 것: 메일 주소 모양(깃허브 noreply 등 허용 목록 빼고),
- *          환경변수 ALPHAVANTAGE_API_KEY·DART_API_KEY·SEC_USER_AGENT 의 값(윈도우는 사용자 환경변수도 읽음).
+ * 막는 것: 메일 주소 모양(깃허브 noreply 등 허용 목록 빼고), Apps Script 웹앱 주소(개인 통로),
+ *          환경변수 ALPHAVANTAGE_API_KEY·DART_API_KEY·SEC_USER_AGENT·DM_RELAY_URL·DM_RELAY_WRITE_KEY·DM_RELAY_READ_KEY 의 값(윈도우는 사용자 환경변수도 읽음).
  * 값은 절대 찍지 않고 파일 이름과 무엇이 걸렸는지만 알린다. 걸리면 종료 코드 1(커밋 거부). */
 'use strict';
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SECRET_NAMES = ['ALPHAVANTAGE_API_KEY', 'DART_API_KEY', 'SEC_USER_AGENT'];
+const SECRET_NAMES = ['ALPHAVANTAGE_API_KEY', 'DART_API_KEY', 'SEC_USER_AGENT', 'DM_RELAY_URL', 'DM_RELAY_WRITE_KEY', 'DM_RELAY_READ_KEY'];
+// Apps Script 웹앱 주소 모양(내 개인 통로 주소가 올라가면 안 됨). 코드 속 정규식 글자(\.)는 안 걸림
+const RELAY_URL = /script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}/;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const ALLOW_EMAIL = [/^\d+\+[\w.-]+@users\.noreply\.github\.com$/i, /^noreply@anthropic\.com$/i, /@example\.(com|org|net)$/i];
 
@@ -19,6 +21,7 @@ function scanText(text, secrets) {
   const why = [];
   const mails = (text.match(EMAIL) || []).filter((m) => !ALLOW_EMAIL.some((re) => re.test(m)));
   if (mails.length) why.push(`메일 주소 모양 ${mails.length}곳`);
+  if (RELAY_URL.test(text)) why.push('Apps Script 웹앱 주소');
   for (const s of secrets) if (s.value && s.value.length >= 6 && text.includes(s.value)) why.push(`${s.name} 값`);
   return why;
 }

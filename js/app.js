@@ -1,32 +1,42 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.5.1';
+  const APP_VERSION = '0.6.0';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  // px: 지금 1주 가격, pxKind: dart(DART 역산 참고 가격) | av(알파밴티지) | krx(공공데이터포털) | input(직접) | none
+  // px: 지금 1주 가격, pxKind: dart(DART 역산 참고 가격) | av(알파밴티지) | krx(공공데이터포털) | toss(토스 개인 통로) | input(직접) | none
   // buyPx: "내가 살 1주 가격"(null 이면 지금 가격을 따라감)
   const state = { index: null, rec: null, sum: null, n: 0, px: null, pxKind: 'none', pxDate: null, pxTime: null, buyPx: null, help: '' };
   const QUICK = ['005930', '033780', '105560', '017670', 'O', 'KO'];
   const COLORS = { A: '#8a94a6', B: '#7c5cd6', C: '#0f9d8a' };
-  const AV_KEY = 'dm-avkey', KR_KEY = 'dm-krkey';
+  const AV_KEY = 'dm-avkey', KR_KEY = 'dm-krkey', RELAY_URL = 'dm-relay', RELAY_KEY = 'dm-relaykey';
+  const RELAY_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/, RK_RE = /^[A-Za-z0-9_-]{24,64}$/;
   const PUBLIC_URL = 'https://simplevx-ai.github.io/dividend-master/';
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 6000); }
 
-  // 바탕화면 vbs가 연 주소(#avkey=키)에서 알파밴티지 키를 받아 이 기기에 저장하고, 주소에서는 바로 지움.
-  // 키 전체는 화면·콘솔·오류 어디에도 찍지 않음(끝 4자리만).
-  (function takeKeyFromHash() {
-    const m = location.hash.match(/(?:^#|&)avkey=([^&]*)/);
-    if (!m) return;
-    let v = ''; try { v = decodeURIComponent(m[1]).trim(); } catch (e) { v = ''; }
+  // 바탕화면 vbs·QR이 연 주소(#avkey=…&relay=…&rk=…)에서 알파밴티지 키·토스 통로를 받아 이 기기에 저장하고,
+  // 주소에서는 바로 지움. 키·열쇠 전체는 화면·콘솔·오류 어디에도 찍지 않음(알파밴티지 끝 4자리만).
+  (function takeKeysFromHash() {
+    const h = location.hash.replace(/^#/, '');
+    if (!/(^|&)(avkey|relay|rk)=/.test(h)) return;
+    const p = {};
+    h.split('&').forEach((s) => { const i = s.indexOf('='); if (i > 0) { let v = ''; try { v = decodeURIComponent(s.slice(i + 1)).trim(); } catch (e) { v = ''; } p[s.slice(0, i)] = v; } });
     history.replaceState(null, '', location.pathname + location.search);
-    if (/^[A-Za-z0-9]{8,40}$/.test(v)) {
-      localStorage.setItem(AV_KEY, v);
-      Object.keys(localStorage).filter((k) => k.startsWith('dm-avq-')).forEach((k) => localStorage.removeItem(k));
-      setTimeout(() => toast(`알파밴티지 키 저장됨(끝 ${v.slice(-4)}) — 이 기기에서는 다시 넣지 않아도 됩니다.`), 300);
-    } else setTimeout(() => toast('주소에 있던 키 모양이 맞지 않아 저장하지 않았습니다.'), 300);
+    const msg = []; let good = false;
+    if ('avkey' in p) {
+      if (/^[A-Za-z0-9]{8,40}$/.test(p.avkey)) {
+        localStorage.setItem(AV_KEY, p.avkey); good = true;
+        Object.keys(localStorage).filter((k) => k.startsWith('dm-avq-')).forEach((k) => localStorage.removeItem(k));
+        msg.push(`알파밴티지 키 저장됨(끝 ${p.avkey.slice(-4)})`);
+      } else msg.push('알파밴티지 키 모양이 맞지 않아 저장하지 않았습니다');
+    }
+    if ('relay' in p || 'rk' in p) {
+      if (RELAY_RE.test(p.relay || '') && RK_RE.test(p.rk || '')) { localStorage.setItem(RELAY_URL, p.relay); localStorage.setItem(RELAY_KEY, p.rk); good = true; msg.push('토스 개인 통로 연결됨'); }
+      else msg.push('통로 주소·열쇠 모양이 맞지 않아 저장하지 않았습니다');
+    }
+    setTimeout(() => toast(msg.join(' · ') + (good ? ' — 이 기기에서는 다시 넣지 않아도 됩니다.' : '')), 300);
   })();
 
   // ---------- 숫자 모양 ----------
@@ -52,9 +62,16 @@
   const isKR = () => !!state.rec && state.rec.currency === 'KRW';
   const fxRate = () => (isKR() ? 1 : state.index.fx ? state.index.fx.rate : 0);
   const pxText = (v) => (v ? (isKR() ? Math.round(v).toLocaleString('ko-KR') : String(v)) : '');
-  const PXTAG = { dart: ['calc', '참고'], av: ['real', '실제'], krx: ['real', '실제'], input: ['input', '입력'], none: ['input', '입력'] };
+  const PXTAG = { dart: ['calc', '참고'], av: ['real', '실제'], krx: ['real', '실제'], toss: ['real', '실제'], input: ['input', '입력'], none: ['input', '입력'] };
+  const tossAge = () => (state.pxKind === 'toss' ? E.tossAge(state.pxDate, Date.now()) : null);
+  // 이 가격을 부르는 말: 참고 가격 / 지난 가격 / 지금 가격
+  const pxWord = () => { const a = tossAge(); return state.pxKind === 'dart' ? '참고 가격' : a && a.kind === 'old' ? '지난 가격' : '지금 가격'; };
+  const pxIsRef = () => state.pxKind === 'dart' || (tossAge() || {}).kind === 'old';
   function pxLabel() {
-    const r = state.rec, at = state.pxTime ? ` · ${state.pxTime}에 받음` : '';
+    const r = state.rec, at = state.pxTime ? ` · ${state.pxTime}에 받음` : '', ta = tossAge();
+    if (ta) return ta.kind === 'fresh' ? `오늘 가격(토스, ${ta.hm} 기준) · 내 개인 통로`
+      : ta.kind === 'close' ? `오늘 장 마감 가격(토스, ${ta.hm} 기준) · 내 개인 통로`
+        : `지난 가격(토스, ${+ta.day.slice(5, 7)}월 ${+ta.day.slice(8, 10)}일 ${ta.hm} 기준) — 지금 가격 아님, 통로가 멈췄거나 장이 쉬는 중`;
     return {
       dart: `DART 시가배당률로 거꾸로 계산한 ${r.priceDate} 무렵 값 — 지금 가격 아님`,
       av: `알파밴티지 ${state.pxDate} 마지막 거래가(내 키, 실시간 아님)${at}`,
@@ -100,7 +117,13 @@
     renderAll();
     if (rec.manual) return;
     if (rec.market === 'US' && rec.priceKind !== 'av' && avKey()) avQuote(rec.sym);
-    if (rec.market === 'KR' && krKey()) krQuote(rec.sym);
+    if (rec.market === 'KR') krPrice(rec.sym);
+  }
+  // 국내 가격 순서: 토스 개인 통로 → 공공데이터포털(내 키) → DART 참고 가격(이미 깔려 있음)
+  async function krPrice(code, force) {
+    if (relayOn() && await tossQuote(code, force)) return;
+    if (krKey()) krQuote(code);
+    else if (state.rec && state.rec.sym === code) renderNow(); // 통로 안내를 바로 보이게
   }
   function renderAll() { renderNow(); renderBuy(); renderHist(); renderDart(); renderSim(); }
   function renderMoney() { recompute(); renderNow(); renderBuy(); renderSim(); }
@@ -116,8 +139,10 @@
     show({ sym: '직접 입력', name: $('mName').value || '직접 입력 종목', manual: true, market: cur === 'KRW' ? 'KR' : 'US', currency: cur, divs: [], months: [], price: null, source: '직접 입력', warn: [] });
   }
   // 받아 온 가격을 화면에 넣음(사용자가 직접 넣은 가격은 덮지 않음)
+  const RANK = { none: 0, dart: 1, av: 2, krx: 2, toss: 3, input: 9 };
   function applyQuote(sym, kind, q) {
     if (!(state.rec && state.rec.sym === sym && state.pxKind !== 'input')) return;
+    if (RANK[kind] < RANK[state.pxKind]) return; // 더 좋은 가격이 이미 있음(예: 토스가 있는데 전날 종가가 늦게 옴)
     setPrice(q.p, kind, q.d, q.t); state.help = '';
     if (!(state.buyPx > 0)) $('bPx').value = pxText(q.p);
     renderMoney();
@@ -170,6 +195,47 @@
       }
       applyQuote(sym, 'av', q);
     } catch (e) { quoteFail(sym, e); }
+  }
+
+  // ---------- 토스 개인 통로(사장님 Apps Script, 읽기 열쇠가 맞을 때만 가격) ----------
+  const relayUrl = () => (localStorage.getItem(RELAY_URL) || '').trim();
+  const relayKey = () => (localStorage.getItem(RELAY_KEY) || '').trim();
+  const relayOn = () => RELAY_RE.test(relayUrl()) && RK_RE.test(relayKey());
+  const relay = { doc: null, got: 0, busy: null, err: '' };
+  function relayLoad(force) {
+    if (!force && relay.doc && Date.now() - relay.got < 120e3) return Promise.resolve(relay.doc);
+    if (relay.busy) return relay.busy;
+    relay.busy = (async () => {
+      try {
+        // 열쇠는 주소가 아니라 본문으로 보냄(글자 본문 = 브라우저 사전 확인 없음)
+        const r = await fetch(relayUrl(), { method: 'POST', body: JSON.stringify({ a: 'get', rk: relayKey() }) });
+        let j = null; try { j = await r.json(); } catch (e) { /* 아래에서 처리 */ }
+        if (!j) throw new Error('통로 응답을 읽지 못했습니다(배포 주소·권한 확인).');
+        if (!j.ok) throw new Error(j.err === 'key' ? '통로 열쇠가 맞지 않습니다. 바탕화면 연결 vbs를 다시 실행하세요.' : '통로가 가격을 주지 않았습니다.');
+        relay.doc = j; relay.got = Date.now(); relay.err = '';
+        return j;
+      } catch (e) {
+        relay.err = e instanceof TypeError ? '통로에 연결하지 못했습니다(인터넷·배포 확인).' : e.message;
+        throw e;
+      } finally { relay.busy = null; paintRelay(); }
+    })();
+    return relay.busy;
+  }
+  async function tossQuote(code, force) {
+    try {
+      const j = await relayLoad(force), q = j.q && j.q[code];
+      if (!(q && q.p > 0)) { relay.err = j.at ? '통로에 이 종목 가격이 없습니다.' : '통로에 아직 가격이 없습니다(집 PC가 장 시간에 보냄).'; return false; }
+      relay.err = ''; paintRelay();
+      applyQuote(code, 'toss', { p: q.p, d: j.at });
+      return true;
+    } catch (e) { return false; }
+  }
+  function paintRelay() {
+    if (!$('relayState')) return;
+    $('relayClear').hidden = !relayOn();
+    if (!relayOn()) { $('relayState').textContent = '연결 안 됨 — 집 PC에서 바탕화면 클로드 폴더의 "배당마스터_토스통로_연결.vbs"를 실행하거나, 연결된 PC 화면의 QR을 폰으로 찍으세요.'; return; }
+    const a = relay.doc && relay.doc.at ? E.tossAge(relay.doc.at, Date.now()) : null;
+    $('relayState').textContent = '이 기기에 연결됨' + (a ? ` · 마지막 가격 ${+a.day.slice(5, 7)}월 ${+a.day.slice(8, 10)}일 ${a.hm}` : '') + (relay.err ? ' · ⚠ ' + relay.err : '');
   }
 
   // ---------- 공공데이터포털 주식시세(본인 키, 전 영업일 종가) ----------
@@ -228,15 +294,16 @@
     const rec = state.rec, s = state.sum, cur = rec.currency, fx = fxRate(), px = state.px, kr = cur === 'KRW';
     $('manualBox').hidden = !rec.manual;
     $('sumHead').innerHTML = `<h2>${esc(rec.name)}</h2><span class="muted">${rec.manual ? '직접 입력 · ' + (kr ? '원' : '달러') : esc(rec.sym) + (rec.exchange ? ' · ' + esc(rec.exchange) : '')}</span>`;
-    const [tc, tt] = PXTAG[state.pxKind], ref = state.pxKind === 'dart';
+    const [tc, tt] = PXTAG[state.pxKind], ref = pxIsRef();
     const krw = !kr && fx && px ? ` <span class="muted small">(약 ${num(px * fx)}원)</span>` : '';
-    $('pxShow').innerHTML = `<small>${ref ? '참고 가격' : '지금 1주 가격'} <span class="tag ${tc}">${tt}</span></small>
+    $('pxShow').innerHTML = `<small>${ref ? pxWord() : '지금 1주 가격'} <span class="tag ${tc}">${tt}</span></small>
       <b class="price${ref ? ' ref' : ''}">${px ? money(px, cur) : '가격 없음'}</b>${krw}<em>${esc(pxLabel())}</em>`;
     // 가격 안내: 키가 없으면 무엇을 넣으면 되는지
     let help = state.help, html = false;
     if (!help && !rec.manual && state.pxKind !== 'input') {
       if (rec.market === 'US' && state.pxKind !== 'av' && !avKey()) { help = '내 알파밴티지 무료 키를 넣으면 지금 가격이 나옵니다. <button data-goinfo="1">키 넣으러 가기</button> · 아니면 증권사 앱에서 본 가격을 "가격 직접 넣기" 칸에 넣으세요.'; html = true; }
-      if (rec.market === 'KR' && state.pxKind === 'dart' && !krKey()) { help = '공공데이터포털 무료 키를 넣으면 전 영업일 종가가 나옵니다. <button data-goinfo="1">키 넣으러 가기</button> · 지금 시세는 증권사 앱에서 보고 "가격 직접 넣기" 칸에 넣으세요.'; html = true; }
+      if (rec.market === 'KR' && relayOn() && state.pxKind !== 'toss' && relay.err) help = '⚠ 토스 통로: ' + relay.err + (state.pxKind === 'krx' ? ' 그래서 전 영업일 종가를 보여 줍니다.' : ' 그래서 참고 가격을 보여 줍니다.');
+      else if (rec.market === 'KR' && state.pxKind === 'dart' && !krKey() && !relayOn()) { help = '공공데이터포털 무료 키를 넣으면 전 영업일 종가가 나옵니다. <button data-goinfo="1">키 넣으러 가기</button> · 지금 시세는 증권사 앱에서 보고 "가격 직접 넣기" 칸에 넣으세요.'; html = true; }
     }
     if (rec.manual) help = '증권사 앱에서 본 지금 가격과 1년 배당(분배금)을 넣으면 아래 계산이 같이 바뀝니다.';
     $('pxHelp').innerHTML = html ? help : help.startsWith('⚠') ? `<span class="warn">${esc(help)}</span>` : esc(help);
@@ -244,7 +311,7 @@
     const t = taxRate(), dps = s.ttm, net = dps * (1 - t);
     const k = [];
     k.push(`<div><small>최근 1년 1주 배당 <span class="tag ${rec.manual ? 'input' : 'real'}">${rec.manual ? '입력' : '실제'}</span></small><b>${money(dps, cur)}</b><em>세후 <b>${money(net, cur)}</b> (세금 ${num(t * 100, 1)}%)${!kr && fx && dps ? ` · 약 ${num(net * fx)}원` : ''}</em></div>`);
-    k.push(`<div><small>${ref ? '참고 가격' : '지금 가격'} 기준 배당률 <span class="tag calc">계산</span></small><b class="big">${px && dps ? pct(dps / px, 2) : '데이터 없음'}</b><em>${px && dps ? `세후 ${pct(net / px, 2)}` : '가격을 넣으면 나옵니다'}</em></div>`);
+    k.push(`<div><small>${pxWord()} 기준 배당률 <span class="tag calc">계산</span></small><b class="big">${px && dps ? pct(dps / px, 2) : '데이터 없음'}</b><em>${px && dps ? `세후 ${pct(net / px, 2)}` : '가격을 넣으면 나옵니다'}</em></div>`);
     const np = rec.manual ? null : E.nextPay(rec, today(), s.asOf);
     const monthsTxt = np && np.months ? np.months.join('·') + '월' : '';
     const cycleNote = rec.manual ? '직접 넣은 값' : !np ? '' : np.kind === 'ir' ? `${monthsTxt} 지급(회사 IR 기록)` : np.kind === 'kr' ? `${monthsTxt} 끝 기준(DART)` : '회계 분기마다(SEC)';
@@ -271,8 +338,8 @@
     const reg = $('bDps').value === 'reg';
     $('bDpsTag').className = 'tag ' + (rec.manual ? 'input' : reg ? 'calc' : 'real'); $('bDpsTag').textContent = rec.manual ? '입력' : reg ? '계산' : '실제';
     const own = state.buyPx > 0;
-    $('bPxHint').innerHTML = own ? `내가 넣은 가격 · <button class="linkbtn" data-reset="1">${state.pxKind === 'dart' ? '참고' : '지금'} 가격(${state.px ? money(state.px, cur) : '없음'})으로 되돌리기</button>`
-      : state.px ? `${state.pxKind === 'dart' ? '참고 가격' : '지금 가격'}과 같음 — 과거·미래 아무 가격으로 바꿔 계산해 보세요` : '가격을 넣어 주세요';
+    $('bPxHint').innerHTML = own ? `내가 넣은 가격 · <button class="linkbtn" data-reset="1">${pxWord()}(${state.px ? money(state.px, cur) : '없음'})으로 되돌리기</button>`
+      : state.px ? `${pxWord()}과 같음 — 과거·미래 아무 가격으로 바꿔 계산해 보세요` : '가격을 넣어 주세요';
     $('bPxTag').className = 'tag ' + (own ? 'input' : PXTAG[state.pxKind][0]); $('bPxTag').textContent = own ? '입력' : PXTAG[state.pxKind][1];
     const p = buyParams();
     const stop = (msg) => { $('buyOut').innerHTML = msg; $('goalOut').innerHTML = ''; renderFut(null); };
@@ -285,7 +352,7 @@
     const nowY = state.px > 0 ? p.dps / state.px : null;
     $('buyOut').innerHTML = `
       <div class="kpis">
-        <div><small>내 매수가 배당률</small><b class="big">${pct(b.yieldGross, 2)}</b><em>세후 ${pct(b.yieldNet, 2)}${own && nowY ? ` · ${state.pxKind === 'dart' ? '참고' : '지금'} 가격이면 ${pct(nowY, 2)}` : ''}</em></div>
+        <div><small>내 매수가 배당률</small><b class="big">${pct(b.yieldGross, 2)}</b><em>세후 ${pct(b.yieldNet, 2)}${own && nowY ? ` · ${pxWord()}이면 ${pct(nowY, 2)}` : ''}</em></div>
         <div><small>살 수 있는 주식</small><b>${num(b.shares, p.fractional ? 3 : 0)}주</b><em>매수 금액 ${won(b.invested)}${usd(b.invested)}</em></div>
         <div><small>1년 배당(세후)</small><b class="big">${won(b.netYear)}</b><em>세전 ${won(b.grossYear)}${usd(b.grossYear)} · 세금 ${won(b.tax)}</em></div>
         <div><small>한 달 평균(세후)</small><b>${won(b.monthly)}</b><em>${b.perPay != null ? `1번 받을 때 ${won(b.perPay)} · 1년 ${p.freq}번` : ''}</em></div>
@@ -296,7 +363,7 @@
     // 거꾸로 계산
     const want = parseNum($('gMonthly').value), need = E.needFor(want, p);
     const gy = parseNum($('gYield').value) / 100, maxP = E.maxPriceFor(gy, p.dps), base = state.px;
-    const vsNow = maxP && base ? (maxP >= base ? `${state.pxKind === 'dart' ? '참고' : '지금'} 가격(${money(base, cur)})이면 이미 ${pct(gy, 1)} 넘음` : `${state.pxKind === 'dart' ? '참고' : '지금'} 가격(${money(base, cur)})보다 ${pct(1 - maxP / base, 1)} 낮아야 함`) : '';
+    const vsNow = maxP && base ? (maxP >= base ? `${pxWord()}(${money(base, cur)})이면 이미 ${pct(gy, 1)} 넘음` : `${pxWord()}(${money(base, cur)})보다 ${pct(1 - maxP / base, 1)} 낮아야 함`) : '';
     $('goalOut').innerHTML = `<div class="kpis">
       <div><small>한 달 ${won(want)}(세후) 받으려면</small><b>${need ? num(need.shares, p.fractional ? 2 : 0) + '주' : '데이터 없음'}</b><em>${need ? `약 ${won(need.amount)} 필요 (1주 ${money(p.price, cur)} 기준)` : ''}</em></div>
       <div><small>배당률 ${pct(gy, 1)}(세전)이 되려면</small><b>1주 ${maxP ? money(maxP, cur) : '데이터 없음'} 이하</b><em>${esc(vsNow)}${!kr && maxP ? ` · 약 ${num(maxP * p.fx)}원` : ''}</em></div>
@@ -465,7 +532,7 @@
     if (!state.rec) return;
     const v = parseNum($('px').value);
     if (v > 0) setPrice(v, 'input');
-    else if (state.pxKind === 'input') { recPrice(state.rec); if (!state.rec.manual) { if (state.rec.market === 'US' && avKey()) avQuote(state.rec.sym); if (state.rec.market === 'KR' && krKey()) krQuote(state.rec.sym); } }
+    else if (state.pxKind === 'input') { recPrice(state.rec); if (!state.rec.manual) { if (state.rec.market === 'US' && avKey()) avQuote(state.rec.sym); if (state.rec.market === 'KR') krPrice(state.rec.sym); } }
     if (!(state.buyPx > 0)) $('bPx').value = pxText(state.px);
     renderMoney();
   });
@@ -487,17 +554,23 @@
   $('bMode').addEventListener('change', () => { $('bIn').value = $('bMode').value === 'amount' ? '10,000,000' : '100'; renderBuy(); });
   $('cOn').addEventListener('change', () => { if ($('cOn').checked) $('crashBox').open = true; });
   // 폰으로 키 옮기기: 키가 든 주소를 이 화면 안에서만 QR로 그림(바깥 QR 서비스에 보내지 않음)
+  const qrHash = () => [relayOn() ? 'relay=' + relayUrl() + '&rk=' + relayKey() : '', avKey() ? 'avkey=' + encodeURIComponent(avKey()) : ''].filter(Boolean).join('&');
   const paintQr = (show) => {
-    $('avQrBox').hidden = !avKey();
+    const h = qrHash();
+    $('avQrBox').hidden = !h;
     const box = $('avQr');
-    if (!show || !avKey()) { box.hidden = true; box.innerHTML = ''; $('avQrBtn').textContent = '📱 폰으로 키 옮기기(QR 보이기)'; return; }
-    box.innerHTML = QR.svg(PUBLIC_URL + '#avkey=' + encodeURIComponent(avKey()), 220)
-      + '<p class="small">폰 카메라로 찍어 열면 폰의 배당 마스터에 키가 저장됩니다.</p><p class="warn small">이 QR에는 내 키가 들어 있습니다. 남에게 보여 주거나 사진으로 보내지 마세요.</p>';
+    if (!show || !h) { box.hidden = true; box.innerHTML = ''; $('avQrBtn').textContent = '📱 폰으로 키·통로 옮기기(QR 보이기)'; return; }
+    box.innerHTML = QR.svg(PUBLIC_URL + '#' + h, 240)
+      + '<p class="small">폰 카메라로 찍어 열면 폰의 배당 마스터에 ' + [relayOn() ? '토스 통로' : '', avKey() ? '알파밴티지 키' : ''].filter(Boolean).join('·') + '가 저장됩니다.</p><p class="warn small">이 QR에는 내 키·열쇠가 들어 있습니다. 남에게 보여 주거나 사진으로 보내지 마세요.</p>';
     box.hidden = false; $('avQrBtn').textContent = 'QR 숨기기';
   };
   $('avQrBtn').addEventListener('click', () => paintQr($('avQr').hidden));
+  $('relayClear').addEventListener('click', () => {
+    localStorage.removeItem(RELAY_URL); localStorage.removeItem(RELAY_KEY); relay.doc = null; relay.err = '';
+    paintKeys(); if (state.rec && state.rec.market === 'KR' && state.pxKind === 'toss') { recPrice(state.rec); renderMoney(); krPrice(state.rec.sym); }
+  });
   const paintKeys = () => {
-    paintQr(false);
+    paintQr(false); paintRelay();
     $('avState').textContent = avKey() ? '키(끝 ' + avKey().slice(-4) + ')가 이 기기에 저장되어 있습니다. 미국 종목을 고르면 지금 가격을 받고, 검색 칸에 미국 티커(예: SCHD)를 쓰면 불러오기 단추가 나옵니다. 지우려면 칸을 비우세요.' : '키 없음 — 미국 종목 가격은 직접 넣어 계산합니다.';
     $('krState').textContent = krKey() ? '키가 이 기기에 저장되어 있습니다. 국내 종목을 고르면 전 영업일 종가를 받습니다. 지우려면 칸을 비우세요.' : '키 없음 — 국내는 DART 참고 가격을 보여 주고, 지금 가격은 직접 넣습니다.';
   };
@@ -521,5 +594,10 @@
   }).catch(() => {
     $('sumHead').innerHTML = '<p>자료 목록(data/index.json)을 못 받았습니다. 데이터 없음.</p>';
   });
-  window.DM = { state, simParams, buyParams, applyQuote }; // 점검용
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || !state.rec || state.rec.market !== 'KR' || state.pxKind === 'input') return;
+    if (relayOn() && Date.now() - relay.got > 5 * 60e3) krPrice(state.rec.sym, true);
+    else if (state.pxKind === 'toss') renderNow();
+  }, 60e3);
+  window.DM = { state, simParams, buyParams, applyQuote, relay }; // 점검용
 })();

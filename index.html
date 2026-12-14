@@ -161,14 +161,24 @@
       <div class="grid2"><label>키 <span class="tag input">입력</span><input id="avKey" type="password" autocomplete="off" placeholder="여기에 본인 키를 붙여 넣기"></label></div>
       <p class="muted small" id="avState"></p>
       <div id="avQrBox" hidden>
-        <button id="avQrBtn" class="btn">📱 폰으로 키 옮기기(QR 보이기)</button>
+        <button id="avQrBtn" class="btn">📱 폰으로 키·통로 옮기기(QR 보이기)</button>
         <div id="avQr" class="qrbox" hidden></div>
       </div>
+      <h3 style="margin-top:16px">국내 오늘 가격 — 토스 개인 통로(사장님 기기 전용)</h3>
+      <p class="small">집 PC가 장 시간(평일 정규장) 5분마다 토스증권 현재가를 사장님 구글 계정의 개인 통로로 보내고, 이 앱은 열쇠가 맞을 때만 받아 보여 줍니다. 가격은 공개 저장소에 올리지 않습니다.</p>
+      <p class="muted small" id="relayState"></p>
+      <button id="relayClear" class="btn" hidden>이 기기에서 통로 지우기</button>
       <h3 style="margin-top:16px">국내 종목 가격(선택) — 내 공공데이터포털 키</h3>
       <p class="small">무료 키 받기: <a href="https://www.data.go.kr/data/15094808/openapi.do" target="_blank" rel="noopener">data.go.kr 금융위원회_주식시세정보</a> → 활용신청(보통 바로 승인, 쓸 수 있기까지 1~2시간 걸릴 수 있음). 마이페이지의 "일반 인증키(Decoding)"를 넣으세요.</p>
       <p class="muted small">전 영업일 종가입니다(그다음 영업일 오후 1시 뒤 갱신, 실시간 아님). 공공누리 4유형이라 이 기기에서 내가 보는 데만 씁니다. 키와 가격은 이 기기에만 저장됩니다.</p>
       <div class="grid2"><label>키 <span class="tag input">입력</span><input id="krKey" type="password" autocomplete="off" placeholder="여기에 본인 키를 붙여 넣기"></label></div>
       <p class="muted small" id="krState"></p>
+      <h3 style="margin-top:16px">v0.6.0에서 바뀐 점</h3>
+      <ul class="info">
+        <li>국내 가격 순서: ① 토스 개인 통로(오늘 가격, 몇 시 기준인지 표시) → ② 공공데이터포털 전 영업일 종가(내 키) → ③ DART 역산 참고 가격(날짜 표시). 통로가 30분 넘게 멈추면 "지난 가격"과 시각을 보여 줍니다.</li>
+        <li>DART 역산 가격은 공개 앱에 넣어도 되는 무료 국내 현재가가 없어서 쓴 것입니다(공공데이터 시세는 재배포 금지, 토스·증권사 자료는 본인용). 그래서 오늘 가격은 사장님 기기에만, 개인 통로로 보여 줍니다.</li>
+        <li>배당률·내가 살 가격 계산·5·10년 추정의 기본 가격도 같은 순서의 가격을 씁니다.</li>
+      </ul>
       <h3 style="margin-top:16px">v0.5.0에서 바뀐 점</h3>
       <ul class="info">
         <li>예전: "1주 가격" 칸에 몇 달 전 DART 역산 가격이 지금 가격처럼 보였고, 미국은 비어 있었습니다. → 지금: 가격마다 출처·날짜를 붙이고, 역산 가격은 "참고 가격"으로 따로 표시합니다. 본인 키로 지금 가격(미국 알파밴티지, 국내 공공데이터포털 전 영업일 종가)을 받을 수 있습니다.</li>

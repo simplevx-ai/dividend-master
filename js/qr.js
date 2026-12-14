@@ -1,10 +1,10 @@
 /* 앱 안에서 QR 코드를 만드는 작은 도구(바깥 QR 서비스에 키를 보내지 않으려고 직접 만듦).
- * 바이트 모드, 오류 정정 M, 버전 1~10(주소 약 210자까지). 방법은 Nayuki "QR Code generator"(MIT)를 따름.
+ * 바이트 모드, 오류 정정 M, 버전 1~20(주소 약 660자까지). 방법은 Nayuki "QR Code generator"(MIT)를 따름.
  * QR.matrix(text) → 0/1 2차원 배열, QR.svg(text, px) → SVG 문자열 */
 (function (root) {
   'use strict';
-  const ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26]; // 오류 정정 M, 버전별 블록당 정정 바이트
-  const NUM_BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+  const ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26]; // 오류 정정 M, 버전별 블록당 정정 바이트
+  const NUM_BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];
 
   function rawModules(ver) {
     let r = (16 * ver + 128) * ver + 64;
@@ -48,8 +48,8 @@
   function matrix(text) {
     const bytes = Array.from(new TextEncoder().encode(text));
     let ver = 1;
-    for (; ver <= 10; ver++) if (4 + (ver < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(ver) * 8) break;
-    if (ver > 10) throw new Error('QR에 넣기에 글이 너무 깁니다.');
+    for (; ver <= 20; ver++) if (4 + (ver < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(ver) * 8) break;
+    if (ver > 20) throw new Error('QR에 넣기에 글이 너무 깁니다.');
     const cap = dataCodewords(ver) * 8;
     // 비트 만들기
     const bits = [];

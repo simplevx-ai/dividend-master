@@ -212,6 +212,18 @@ t('최근 배당 변화: 날짜로 1년씩 잘라 비교(지급 방식이 바뀌
   assert.equal(E.trend(E.markSpecials([['2025-06-30', 1], ['2025-12-31', 1]])).ttmChange, null); // 그 전 1년 자료 없음
 });
 
+t('토스 통로 가격 나이: 30분 안=오늘, 장 끝난 뒤=마감, 그 밖=지난 가격', () => {
+  const at = (s) => Date.parse(s + '+09:00');
+  let a = E.tossAge('2026-12-15T10:05:00+09:00', at('2026-12-15T10:20:00'));
+  assert.equal(a.kind, 'fresh'); assert.equal(a.hm, '10:05'); assert.equal(a.day, '2026-12-15');
+  assert.equal(E.tossAge('2026-12-15T10:05:00+09:00', at('2026-12-15T10:40:00')).kind, 'old'); // 통로 멈춤
+  assert.equal(E.tossAge('2026-12-15T15:40:00+09:00', at('2026-12-15T19:00:00')).kind, 'close');
+  assert.equal(E.tossAge('2026-12-15T15:40:00+09:00', at('2026-12-16T08:30:00')).kind, 'old'); // 다음 날 아침
+  assert.equal(E.tossAge('2026-12-15T13:00:00+09:00', at('2026-12-15T16:00:00')).kind, 'old'); // 오후 1시에 멈춤
+  assert.equal(E.tossAge(Date.parse('2026-12-15T01:00:00Z') / 1000, Date.parse('2026-12-15T01:10:00Z')).hm, '10:00'); // 초 단위 숫자
+  assert.equal(E.tossAge('엉터리', Date.now()), null);
+});
+
 t('개인정보 검사: 키 값·메일은 막고 깃허브 noreply는 통과, 값은 이유에 안 나옴', () => {
   const C = require('./check-secrets.cjs');
   const sec = [{ name: 'ALPHAVANTAGE_API_KEY', value: 'FAKEAVKEY123456' }, { name: 'DART_API_KEY', value: '' }];
@@ -219,13 +231,15 @@ t('개인정보 검사: 키 값·메일은 막고 깃허브 noreply는 통과, �
   assert.deepEqual(C.scanText('연락: someone' + '@' + 'gmail.com', sec), ['메일 주소 모양 1곳']);
   assert.deepEqual(C.scanText('git config user.email "358262813+simplevx-ai' + '@users.noreply.github.com"', sec), []);
   assert.deepEqual(C.scanText('평범한 글 @사장님 1@2', sec), []);
+  assert.deepEqual(C.scanText('u = "https://script.google.com/macros/s/' + 'AKfycbxAbc123_-def456ghi789/exec"', sec), ['Apps Script 웹앱 주소']);
+  assert.deepEqual(C.scanText(fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8'), sec), []); // 앱 코드의 주소 모양 검사 글자는 통과
   assert.ok(C.scanText('FAKEAVKEY123456', sec).every((w) => !w.includes('FAKEAVKEY')));
 });
-t('QR: 키 주소는 버전 5(37칸), 너무 긴 글은 거절', () => {
+t('QR: 키 주소는 버전 5(37칸), 660바이트 넘으면 거절', () => {
   const QR = require('../js/qr.js');
   assert.equal(QR.matrix('https://simplevx-ai.github.io/dividend-master/#avkey=ABCD1234EFGH5678').length, 37);
   assert.equal(QR.matrix('HELLO').length, 21);
-  assert.throws(() => QR.matrix('x'.repeat(300)));
+  assert.throws(() => QR.matrix('x'.repeat(700)));
   assert.ok(QR.svg('HELLO').startsWith('<svg'));
 });
 

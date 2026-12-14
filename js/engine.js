@@ -262,6 +262,17 @@
   };
 
   /** 공공데이터포털 주식시세 응답에서 그 종목의 가장 최근 종가 → {price, date:'YYYY-MM-DD'} 또는 null */
+  // 토스 개인 통로 가격이 얼마나 새것인지(통로가 받은 시각 at 기준, 한국 시간).
+  // fresh = 30분 안, close = 오늘 15:20 뒤 받은 값이고 지금은 장 끝남(15:30 뒤), old = 그 밖(통로 멈춤·지난날)
+  E.tossAge = function (at, nowMs) {
+    let ms = typeof at === 'number' ? (at < 1e12 ? at * 1000 : at) : Date.parse(at);
+    if (!isFinite(ms)) return null;
+    const k = (x) => new Date(x + 9 * 3600e3).toISOString();
+    const kt = k(ms), kn = k(nowMs), day = kt.slice(0, 10), hm = kt.slice(11, 16), age = (nowMs - ms) / 6e4;
+    const kind = age <= 30 ? 'fresh' : day === kn.slice(0, 10) && hm >= '15:20' && kn.slice(11, 16) >= '15:30' ? 'close' : 'old';
+    return { kind, day, hm, ageMin: Math.round(age) };
+  };
+
   E.krPick = function (j, code) {
     const body = j && j.response && j.response.body, it = body && body.items && body.items.item;
     const arr = Array.isArray(it) ? it : it ? [it] : [];
