@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.7.1';
+  const APP_VERSION = '0.7.2';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -570,7 +570,7 @@
   // ---------- 배당률 순위 ----------
   const RR = window.RankRules;
   const rank = { doc: null, mk: 'kospi', busy: null, err: '' };
-  const MK = { kospi: ['코스피', 'KRW'], kosdaq: ['코스닥', 'KRW'], nasdaq: ['나스닥', 'USD'] };
+  const MK = { kospi: ['코스피', 'KRW', 'kr'], kosdaq: ['코스닥', 'KRW', 'kr'], nasdaq: ['나스닥', 'USD', 'us'], kretf: ['국내 ETF', 'KRW', 'kretf'], usetf: ['미국 ETF', 'USD', 'usetf'] };
   const rankTime = (iso) => { if (!iso) return '-'; const d = new Date(iso); return isNaN(d) ? String(iso) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hhmm(d)}`; };
   function loadRank() {
     if (rank.doc || rank.busy) return rank.busy;
@@ -579,34 +579,57 @@
       .finally(() => { rank.busy = null; renderRank(); });
     return rank.busy;
   }
-  const FREQ = (n) => (n === 12 ? '매달' : n === 4 ? '분기(4번)' : n === 2 ? '반기(2번)' : n === 1 ? '1년 1번' : n ? '1년 ' + n + '번' : '자료 없음');
-  const SPIKE = { new: '지난 3년 배당 없음', up: '지난 3년보다 2배↑', irr: '특별배당 포함 가능' };
-  function rankRows() { return RR.rankRows(rank.doc[rank.mk], { reit: $('rkReit').checked, spike: $('rkSpike').checked }).slice(0, 20); }
-  function chkText(r, us) {
+  const FREQ = (n) => (n === 52 ? '매주' : n === 12 ? '매달' : n === 4 ? '분기(4번)' : n === 2 ? '반기(2번)' : n === 1 ? '1년 1번' : n ? '1년 ' + n + '번' : '자료 없음');
+  const SPIKE = { new: '지난 3년 배당 없음', up: '지난 3년 가운데값의 2배 넘음', irr: '1년 중 한 번이 나머지의 2배 넘음', jump: '1년 합이 그 전 1년의 2배 넘음' };
+  const TOP = 30;
+  function rankRows() { return RR.rankRows(rank.doc[rank.mk], { reit: $('rkReit').checked, newDiv: $('rkSpike').checked }).slice(0, TOP); }
+  function chkText(r, type) {
+    const why = (r.why || []).length ? `<b class="why">${r.why.map(esc).join(' · ')}</b>` : '';
     const c = r.chk;
-    if (!c) return us ? '<span class="muted">자료 없음</span>' : '<span class="muted">상위 5개만 확인</span>';
-    if (c.src === 'DART') return c.ok ? `<span class="up">✔</span> DART ${c.year} 같음` : `<span class="warn">⚠ DART ${c.year} ${num(c.dps)}원</span><small>최근 1년에 중간·특별배당이 더해졌거나 기준이 다를 수 있음</small>`;
-    return c.ok ? `<span class="up">✔</span> 야후 1년 합 $${c.sum}` : `<span class="warn">⚠ 야후 1년 합 $${c.sum}</span><small>배당을 바꿨거나 특별배당이 있었을 수 있음</small>`;
+    let k = '';
+    if (!c) k = type === 'kr' ? '<small>교차 확인: 상위 5개만</small>' : type === 'usetf' ? `<small>분배율: ${r.ysrc === '야후' ? '야후 1년 합 ÷ 가격' : '네이버 값(야후 기록 없음)'}</small>` : '<small>교차 확인 자료 없음</small>';
+    else if (c.src === 'DART') k = c.ok ? `<small><span class="up">✔</span> DART ${c.year} 같음</small>` : `<small><span class="warn">⚠ DART ${c.year} ${num(c.dps)}원</span> — 최근 1년에 중간·특별배당이 더해졌거나 기준이 다를 수 있음</small>`;
+    else if (type === 'kretf') k = c.ok ? '<small><span class="up">✔</span> 야후 1년 합으로 센 값과 비슷</small>' : `<small><span class="warn">⚠ 야후 1년 합으로 세면 ${num(r.ysum / r.px * 100, 2)}%</span></small>`;
+    else k = c.ok ? `<small><span class="up">✔</span> 야후 1년 합 $${c.sum}</small>` : `<small><span class="warn">⚠ 야후 1년 합 $${c.sum}</span> — 배당을 바꿨을 수 있음</small>`;
+    return why + k;
   }
   function renderRank() {
     const d = rank.doc;
     $('rankAt').innerHTML = rank.err ? `<span class="warn">${esc(rank.err)}</span>`
       : !d ? '순위 자료를 받는 중…'
-        : `만든 시각 ${rankTime(d.builtAt)} · 출처 ${esc(d.src)} · 평일 자동 갱신(실시간 아님)${d.krOld || d.usOld ? ' · <span class="warn">일부는 지난 자료</span>' : ''}`;
+        : `만든 시각 ${rankTime(d.builtAt)} · 출처 ${esc(d.src)} · 평일 자동 갱신(실시간 아님)${d.krOld || d.usOld || d.etfOld ? ' · <span class="warn">일부는 지난 자료</span>' : ''}`;
     document.querySelectorAll('[data-rmk]').forEach((b) => b.classList.toggle('on', b.dataset.rmk === rank.mk));
-    $('usHow').hidden = rank.mk !== 'nasdaq';
-    if (!d || !d[rank.mk]) { $('rankTable').innerHTML = ''; return; }
-    const us = rank.mk === 'nasdaq', cur = MK[rank.mk][1], rows = rankRows();
-    const m = (v, px) => (v == null ? '자료 없음' : cur === 'KRW' ? num(v) + '원' : '$' + (px ? Number(v).toFixed(2) : v));
-    $('rankTable').innerHTML = `<table class="rank"><thead><tr><th>순위</th><th>종목</th><th>가격</th><th>1년 주당 배당</th><th>배당률</th><th>주기</th><th>${us ? '지급일' : '기준(연.월)'}</th><th>확인</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr data-rank="${rank.mk}:${esc(r.c)}"><td>${i + 1}</td><td><b>${esc(r.n)}</b>${r.reit ? '<span class="tag reit">리츠</span>' : ''}${r.spike ? `<span class="tag special">${SPIKE[r.spike] || '튄 배당'}</span>` : ''}<small>${esc(r.c)}${us && r.ind ? ' · ' + esc(r.ind) : ''}</small></td>
-        <td>${m(r.px, 1)}</td><td>${m(r.dps)}</td><td><b>${r.y != null ? num(r.y, 2) + '%' : '자료 없음'}</b></td><td>${FREQ(r.freq)}</td>
-        <td>${us ? (r.pay ? esc(r.pay.slice(5).replace('-', '/')) : '자료 없음') : r.base ? esc(String(r.base).replace(/\.$/, '')) : '자료 없음'}</td><td>${chkText(r, us)}</td></tr>`).join('')
-    }</tbody></table>${rows.length < 20 ? `<p class="small muted">기준에 맞는 종목이 ${rows.length}개뿐입니다.${$('rkReit').checked && $('rkSpike').checked ? '' : ' 리츠·튄 배당을 넣으면 더 나옵니다.'}</p>` : ''}`;
+    const [, cur, type] = MK[rank.mk], etf = /etf$/.test(type), us = cur === 'USD';
+    $('usHow').hidden = !us;
+    $('etfNote').hidden = !etf;
+    if (etf) $('etfNote').innerHTML = `<b>범위: ${type === 'usetf' ? '미국 상장 ETF 전체(나스닥·NYSE·NYSE Arca 등) 중 운용자산 10억 달러 이상' : '국내 상장 ETF 중 순자산 1,000억 원 이상'}.</b> 커버드콜 ETF는 옵션을 팔아 받은 돈을 나눠 주는 구조라, 분배율이 높아도 주가(원금)가 깎일 수 있습니다. 레버리지·인버스 ETF는 오래 들고 있으면 지수와 다르게 움직일 수 있습니다.`;
+    $('rkSpikeL').hidden = type !== 'kr';
+    $('rkReitL').hidden = etf;
+    if (!d || !d[rank.mk]) { $('rankTable').innerHTML = `<p class="muted">${d ? '이 목록 자료가 아직 없습니다(데이터 없음).' : ''}</p>`; $('rankOut').innerHTML = ''; return; }
+    const rows = rankRows();
+    const m = (v, px) => (v == null ? '자료 없음' : cur === 'KRW' ? num(v) + '원' : '$' + (px ? Number(v).toFixed(2) : Math.round(v * 1000) / 1000));
+    const aum = (v) => (v == null ? '자료 없음' : cur === 'KRW' ? (v >= 1e12 ? num(v / 1e12, 1) + '조 원' : num(v / 1e8) + '억 원') : '$' + num(v / 1e9, 1) + 'B');
+    const tags = (r) => (r.reit ? '<span class="tag reit">리츠</span>' : '') + (r.lev ? '<span class="tag special">레버리지·인버스</span>' : '') + (r.cc ? '<span class="tag est">커버드콜</span>' : '')
+      + (r.spike === 'new' ? `<span class="tag special">${SPIKE.new}</span>` : '');
+    const col7 = etf ? '운용자산' : us ? '지급일' : '기준(연.월)';
+    const v7 = (r) => (etf ? aum(r.aum) : us ? (r.pay ? esc(r.pay.slice(5).replace('-', '/')) : '자료 없음') : r.base ? esc(String(r.base).replace(/\.$/, '')) : '자료 없음');
+    $('rankTable').innerHTML = `<table class="rank"><thead><tr><th>순위</th><th>${etf ? 'ETF' : '종목'}</th><th>가격</th><th>${etf ? '1년 분배금 합' : '1년 주당 배당'}</th><th>${etf ? '분배율' : '배당률'}</th><th>주기</th><th>${col7}</th><th>높은 이유·확인</th></tr></thead><tbody>${
+      rows.map((r, i) => `<tr data-rank="${rank.mk}:${esc(r.c)}"><td>${i + 1}</td><td><b>${esc(r.n)}</b>${tags(r)}<small>${esc(r.c)}${type === 'us' && r.ind ? ' · ' + esc(r.ind) : ''}</small></td>
+        <td>${m(r.px, 1)}</td><td>${m(r.dps)}</td><td><b>${r.y != null ? num(r.y, 2) + '%' : '자료 없음'}</b></td><td>${FREQ(r.freq)}</td><td>${v7(r)}</td><td class="chk">${chkText(r, type)}</td></tr>`).join('')
+    }</tbody></table>${rows.length < TOP ? `<p class="small muted">기준에 맞는 ${etf ? 'ETF' : '종목'}가 ${rows.length}개뿐입니다.</p>` : ''}`;
+    const sp = RR.specials(d[rank.mk]);
+    $('rankOut').innerHTML = sp.length ? `<details class="crash"><summary>빠진 ${etf ? 'ETF(분배가 크게 튐)' : '종목(특별배당)'} ${sp.length}개</summary><ul class="info small">${
+      sp.map((r) => `<li>${esc(r.n)} <span class="muted">${esc(r.c)}</span> — ${esc(SPIKE[r.spike])}${r.y != null ? ` (자료상 ${etf ? '분배율' : '배당률'} ${num(r.y, 2)}%)` : ''}</li>`).join('')}</ul></details>` : '';
     const dr = d.drop && d.drop[rank.mk] ? Object.entries(d.drop[rank.mk]).map(([k, v]) => `${esc(k)} ${v}개`).join(', ') : '';
-    $('rankRules').innerHTML = `<ul class="info">${(d.rules[us ? 'us' : 'kr'] || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-      <p>뺀 종목: ${dr || '자료 없음'}</p>
-      <p>가격·1년 배당·배당률은 ${esc(d.src)}(만든 시각 값)입니다. ${us ? '1년 배당은 네이버가 보여 주는 연간 배당(보통 최근 배당 × 1년 횟수)입니다. 주기·확인 칸은 야후 배당 기록(지난 1년)으로 셌고, 네이버 1년 배당과 25% 넘게 다르면 ⚠로 표시합니다.' : '1년 배당은 네이버가 보여 주는 최근 연간 배당, "기준"은 네이버가 표시한 배당 기준 연·월입니다. 주기는 야후 배당 기록(지난 1년)으로 셌고, 순위 위 5개는 OpenDART 사업보고서의 보통주 주당 배당과 비교해 10% 넘게 다르면 ⚠로 표시합니다.'} 못 받은 값은 "자료 없음"입니다.</p>`;
+    const how = {
+      kr: '1년 배당은 네이버가 보여 주는 최근 연간 배당, "기준"은 네이버가 표시한 배당 기준 연·월입니다. 주기는 야후 배당 기록(지난 1년)으로 셌고, 순위 위 5개는 OpenDART 사업보고서의 보통주 주당 배당과 비교해 10% 넘게 다르면 ⚠로 표시합니다.',
+      us: '1년 배당은 네이버가 보여 주는 연간 배당(보통 최근 배당 × 1년 횟수)입니다. 주기·확인 칸은 야후 배당 기록(지난 1년)으로 셌고, 네이버 1년 배당과 25% 넘게 다르면 ⚠로 표시합니다.',
+      kretf: '분배율은 네이버가 보여 주는 최근 1년(TTM) 분배율, 1년 분배금 합과 주기는 야후 분배 기록입니다. 둘로 센 분배율이 25% 넘게 다르면 ⚠로 표시합니다.',
+      usetf: '1년 분배금 합·주기는 야후 분배 기록(지난 1년), 분배율 = 그 합 ÷ 만든 시각 가격입니다. 야후 기록이 없으면 네이버 값을 쓰고 표시합니다.',
+    }[type];
+    $('rankRules').innerHTML = `<ul class="info">${(d.rules[type] || []).concat(d.rules.why || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p>뺀 ${etf ? 'ETF' : '종목'}: ${dr || '자료 없음'}</p>
+      <p>가격은 ${esc(d.src)}(만든 시각 값)입니다. ${how} 못 받은 값은 "자료 없음"입니다.</p>`;
   }
   async function openRank(key) {
     const [mk, code] = key.split(':'), r = rank.doc && (rank.doc[mk] || []).find((x) => x.c === code);

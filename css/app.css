@@ -26,6 +26,7 @@ input:focus, select:focus { outline: 2px solid var(--mint); outline-offset: 0; b
 .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
 .rank-opt { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .rank-opt label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; margin: 0; }
+.rank-opt label[hidden] { display: none; }
 .rank-opt input { width: auto; margin: 0; }
 table.rank td:nth-child(2) { white-space: normal; text-align: left; min-width: 120px; }
 table.rank th:nth-child(2) { text-align: left; }
@@ -33,6 +34,8 @@ table.rank td small { display: block; color: var(--muted); font-size: 11.5px; wh
 table.rank tbody tr { cursor: pointer; }
 table.rank tbody tr:hover { background: #f3f6fb; }
 table.rank .tag { margin-left: 3px; }
+table.rank td.chk { white-space: normal; text-align: left; min-width: 150px; }
+table.rank td.chk .why { display: block; font-size: 12.5px; color: var(--ink); }
 @media (max-width: 520px) { table.rank { font-size: 12.5px; } table.rank td, table.rank th { padding: 6px 4px; } }
 .legend-tags { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
 .tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 0 5px; line-height: 17px; vertical-align: 1px; color: #fff; }

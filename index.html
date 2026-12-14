@@ -90,10 +90,12 @@
       <h3>배당률 순위 <span class="tag real">실제</span></h3>
       <p id="rankAt" class="small muted">순위 자료를 받는 중…</p>
       <div class="rank-mk" role="tablist">
-        <button class="chip on" data-rmk="kospi">코스피 20</button><button class="chip" data-rmk="kosdaq">코스닥 20</button><button class="chip" data-rmk="nasdaq">나스닥 20</button>
+        <button class="chip on" data-rmk="kospi">코스피 30</button><button class="chip" data-rmk="kosdaq">코스닥 30</button><button class="chip" data-rmk="nasdaq">나스닥 30</button><button class="chip" data-rmk="kretf">국내 ETF 30</button><button class="chip" data-rmk="usetf">미국 ETF 30</button>
       </div>
-      <p class="rank-opt small"><label><input type="checkbox" id="rkReit"> 리츠 넣기</label> <label><input type="checkbox" id="rkSpike"> 튄 배당 넣기</label></p>
+      <p class="rank-opt small"><label id="rkReitL"><input type="checkbox" id="rkReit"> 리츠 넣기</label> <label id="rkSpikeL"><input type="checkbox" id="rkSpike"> 지난 3년 배당 없는 종목 넣기</label></p>
+      <p id="etfNote" class="small warn" hidden>커버드콜 ETF는 옵션을 팔아 받은 돈을 나눠 주는 구조라, 분배율이 높아도 주가(원금)가 깎일 수 있습니다. 레버리지·인버스 ETF는 오래 들고 있으면 지수와 다르게 움직일 수 있습니다.</p>
       <div id="rankTable" class="tablewrap"></div>
+      <div id="rankOut"></div>
       <p class="small muted">종목을 누르면 "한눈에·계산"에서 그 종목을 엽니다. 10년 배당 기록이 없는 종목은 순위 자료의 1년 배당으로 채워 열고, 지금 가격은 네이버·야후에서 다시 받습니다.</p>
       <details class="crash"><summary>거르는 기준·출처·확인 방법</summary><div id="rankRules" class="small"></div></details>
       <p class="small warn">공부용 자료입니다. 매수 추천이나 투자 권유가 아닙니다. 배당은 회사가 줄이거나 멈출 수 있고, 배당률이 높은 까닭이 주가가 크게 내려서일 수도 있습니다.</p>
@@ -202,6 +204,12 @@
       <p class="muted small">전 영업일 종가입니다(그다음 영업일 오후 1시 뒤 갱신, 실시간 아님). 공공누리 4유형이라 이 기기에서 내가 보는 데만 씁니다. 키와 가격은 이 기기에만 저장됩니다.</p>
       <div class="grid2"><label>키 <span class="tag input">입력</span><input id="krKey" type="password" autocomplete="off" placeholder="여기에 본인 키를 붙여 넣기"></label></div>
       <p class="muted small" id="krState"></p>
+      <h3 style="margin-top:16px">v0.7.2에서 바뀐 점</h3>
+      <ul class="info">
+        <li>배당률 순위: 특별배당으로 튄 종목은 빼고 맨 아래 "빠진 종목"에 이유와 함께 적음. 코스피·코스닥·나스닥 30위까지.</li>
+        <li>국내 ETF·미국 ETF 분배율 순위 30 추가(1년 분배금 합·분배율·주기·운용자산, 레버리지·인버스·커버드콜 표시).</li>
+        <li>각 줄에 "높은 이유"(리츠·매달 배당·주가 하락·배당 늘림·커버드콜 등)를 자료로 판단할 수 있을 때만 적음.</li>
+      </ul>
       <h3 style="margin-top:16px">v0.7.0에서 바뀐 점</h3>
       <ul class="info">
         <li>새 탭 "배당률 순위": 코스피·코스닥·나스닥 배당률 상위 20개(가격·1년 배당·배당률·주기·기준·교차 확인). 평일 자동 갱신, 실시간 아님.</li>

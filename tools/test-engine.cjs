@@ -389,15 +389,16 @@ if (fs.existsSync(samsungFile)) {
     assert.ok(RR.usDrop({ ...us, ind: '폐쇄형 펀드' }));
     assert.equal(RR.usDrop({ ...us, mcap: 1e9 }), '시가총액 20억 달러 미만');
   });
-  t('순위: 튄 배당·리츠 표시와 켜고 끄기', () => {
+  t('순위: 특별배당은 늘 빼고, 리츠·새 배당은 켜고 끄기', () => {
     assert.equal(RR.spike(400, [0, 0, 0]), 'new');
     assert.equal(RR.spike(15010, [5500, 4000, 500]), 'up');
     assert.equal(RR.spike(4200, [2200, 2200, 2200]), false);
     assert.ok(RR.isReitKR('NH프라임리츠') && !RR.isReitKR('KT&G'));
     assert.ok(RR.isReitUS('특수 REITs') && !RR.isReitUS('은행'));
-    const rows = [{ c: 'a', y: 9, reit: true }, { c: 'b', y: 8, spike: 'up' }, { c: 'c', y: 5 }, { c: 'd', y: 7 }];
+    const rows = [{ c: 'a', y: 9, reit: true }, { c: 'b', y: 8, spike: 'up' }, { c: 'c', y: 5 }, { c: 'd', y: 7 }, { c: 'e', y: 10, spike: 'irr' }, { c: 'f', y: 6, spike: 'new' }, { c: 'g', y: 11, spike: 'jump' }];
     assert.deepEqual(RR.rankRows(rows, {}).map((r) => r.c), ['d', 'c']);
-    assert.deepEqual(RR.rankRows(rows, { reit: true, spike: true }).map((r) => r.c), ['a', 'b', 'd', 'c']);
+    assert.deepEqual(RR.rankRows(rows, { reit: true, newDiv: true }).map((r) => r.c), ['a', 'd', 'f', 'c']);
+    assert.deepEqual(RR.specials(rows).map((r) => r.c), ['g', 'e', 'b']);
   });
   t('순위: 야후 배당 기록으로 1년 횟수·합계·특별배당', () => {
     const now = Date.parse('2026-12-14T00:00:00Z'), d = (s, a) => ({ t: Date.parse(s), a });
@@ -409,14 +410,44 @@ if (fs.existsSync(samsungFile)) {
     assert.deepEqual(RR.compare(4200, 2400, 0.1), { diff: 0.75, ok: false });
     assert.deepEqual(RR.compare(206, 206, 0.1), { diff: 0, ok: true });
     assert.deepEqual(RR.compare(null, 2, 0.1), { diff: null, ok: null });
+    // 그 전 1년과 견주기: 같은 횟수에 합이 2배 넘으면 jump, 30% 늘면 grow
+    const prev = [d('2025-01-10', 1), d('2025-04-10', 1), d('2025-07-10', 1), d('2025-10-10', 1)];
+    const cur = [d('2026-01-10', 3), d('2026-04-10', 3), d('2026-07-10', 3), d('2026-10-10', 3)];
+    const g = RR.yahooFacts([...prev, ...cur], now);
+    assert.equal(g.jump, true); assert.equal(g.grow, 2);
+    assert.equal(RR.yahooFacts([...prev, ...cur.map((x) => ({ ...x, a: 1.3 }))], now).jump, false);
+    assert.equal(RR.yahooFacts(cur, now).grow, null); // 그 전 1년 기록 없으면 비교 안 함
+    const wk = Array.from({ length: 52 }, (_, i) => ({ t: now - i * 7 * 864e5, a: 0.1 }));
+    assert.equal(RR.yahooFacts(wk, now).freq, 52);
+    const pts = Array.from({ length: 13 }, (_, i) => ({ t: now - (12 - i) * 30.4 * 864e5, c: 100 - i * 4 }));
+    assert.equal(RR.chg1y(pts, now), -0.48);
+    // 1년 1번 주는 ETF: 작년 12월분과 올해 12월분이 둘 다 잡히면 안 됨(PDBC 2025-12-22·2026-12-03)
+    const an = RR.yahooFacts([d('2024-12-23', 0.575), d('2025-12-22', 0.509), d('2026-12-03', 4.487)], Date.parse('2026-12-15T00:00:00Z'));
+    assert.equal(an.n12, 1); assert.equal(an.sum12, 4.487); assert.equal(an.jump, true);
+  });
+  t('순위: ETF 종류와 높은 이유(자료로 아는 것만)', () => {
+    assert.ok(RR.isLev('KODEX 레버리지') && RR.isLev('Direxion Daily Semiconductor Bear 3X ETF') && !RR.isLev('Schwab US Dividend Equity ETF'));
+    assert.ok(RR.isCC('JPMorgan Nasdaq Equity Premium Income ETF') && RR.isCC('TIGER 미국배당+7%프리미엄다우존스') && RR.isCC('Global X NASDAQ 100 Covered Call ETF'));
+    assert.ok(!RR.isCC('TIGER 미국배당다우존스'));
+    assert.deepEqual(RR.reasons({ n: 'X', cc: true, freq: 12 }, 'usetf'), ['커버드콜 분배(옵션 판 돈, 원금 깎일 수 있음)', '매달 분배']);
+    assert.deepEqual(RR.reasons({ n: '맥쿼리인프라', reit: false, freq: 2 }, 'kr'), []);
+    assert.deepEqual(RR.reasons({ n: 'NH프라임리츠', reit: true }, 'kr'), ['리츠(이익 대부분 배당)']);
+    assert.deepEqual(RR.reasons({ n: '○○홀딩스', chg: -0.4 }, 'kr'), ['지주회사(자회사 배당을 모아 나눔)', '주가 1년 40% 하락으로 배당률 올라감']);
+    assert.deepEqual(RR.reasons({ n: 'A', dps: 1300, past: [1000, 900, 800] }, 'kr'), ['배당 늘림(+30%)']);
+    assert.deepEqual(RR.reasons({ n: 'iShares 20+ Year Treasury Bond ETF' }, 'usetf'), ['채권 이자 분배']);
   });
   t('순위 자료 파일 모양(있으면)', () => {
     const f = path.join(__dirname, '..', 'data', 'rank.json');
     if (!fs.existsSync(f)) return;
     const d = JSON.parse(fs.readFileSync(f, 'utf8'));
     for (const mk of ['kospi', 'kosdaq', 'nasdaq']) {
-      assert.ok(Array.isArray(d[mk]) && d[mk].length >= 20, mk);
-      for (const r of d[mk]) { assert.ok(r.c && r.n && r.y > 0 && r.dps > 0 && r.px > 0, mk + ' ' + r.c); assert.equal(mk === 'nasdaq' ? RR.usDrop(r) : RR.krDrop({ ...r, end: 'stock' }), null, r.c); }
+      assert.ok(Array.isArray(d[mk]) && RR.rankRows(d[mk], {}).length >= 30, mk + ' 순위 30개');
+      for (const r of d[mk]) { assert.ok(r.c && r.n && r.y > 0 && r.dps > 0 && r.px > 0, mk + ' ' + r.c); assert.equal(mk === 'nasdaq' ? RR.usDrop(r) : RR.krDrop({ ...r, end: 'stock' }), null, r.c); assert.ok(Array.isArray(r.why), r.c + ' why'); }
+    }
+    for (const mk of ['kretf', 'usetf']) {
+      assert.ok(Array.isArray(d[mk]) && RR.rankRows(d[mk], {}).length >= 30, mk + ' 순위 30개');
+      for (const r of d[mk]) { assert.ok(r.c && r.n && r.y > 0 && r.px > 0 && r.aum > 0, mk + ' ' + r.c); assert.ok(Array.isArray(r.why), r.c + ' why'); }
+      for (const r of d[mk].filter((x) => x.cc)) assert.ok(r.why[0].includes('원금 깎일 수 있음'), r.c);
     }
   });
 }
