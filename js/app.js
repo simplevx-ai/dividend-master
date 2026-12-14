@@ -1,14 +1,14 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.3.0';
+  const APP_VERSION = '0.4.0';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // px: 계산에 쓸 1주 가격, pxKind: dart(DART로 역산) | av(알파밴티지 종가) | input(직접 넣음) | none
   const state = { index: null, rec: null, sum: null, px: null, pxKind: 'none' };
-  const QUICK = ['005930', '033780', '105560', '017670', '005935'];
+  const QUICK = ['005930', '033780', '105560', '017670', 'PEP', 'VZ'];
   const COLORS = { A: '#8a94a6', B: '#7c5cd6', C: '#0f9d8a' };
   const AV_KEY = 'dm-avkey';
 
@@ -161,7 +161,7 @@
       </div>
       ${sp}
       <p class="src small">출처: ${esc(rec.source)} · 자료 기준 ${s.asOf}${s.firstDiv ? ` · 배당 자료 ${s.firstDiv}부터` : ''}</p>
-      ${rec.warn && rec.warn.length ? `<details class="small"><summary>자료 점검 ${rec.warn.length}건 (DART 원본에서 앞뒤가 안 맞아 고친 곳)</summary><p class="muted">${rec.warn.map(esc).join('<br>')}</p></details>` : ''}`;
+      ${rec.warn && rec.warn.length ? `<details class="small"><summary>자료 점검 ${rec.warn.length}건 (원본 자료에서 빠졌거나 앞뒤가 안 맞아 고친 곳)</summary><p class="muted">${rec.warn.map(esc).join('<br>')}</p></details>` : ''}`;
 
     const thisYear = +s.asOf.slice(0, 4);
     const rows = s.annual.slice(-20).map((a) => ({ year: a.year, regular: a.regular, special: Math.max(0, a.total - a.regular), partial: a.year === thisYear && s.asOf.slice(5) !== '12-31' }));

@@ -146,18 +146,23 @@ const SEC_UA = (process.env.SEC_USER_AGENT || '').trim();
 async function secStock(tk, name, cikMap) {
   const cik = cikMap[tk]; if (!cik) return null;
   const pad = String(cik).padStart(10, '0');
-  let units = null, concept = null;
+  // 두 항목을 모두 받아 합친다: 선언 기준을 먼저 쓰고, 빈 분기만 지급 기준으로 채움
+  const q = new Map(), used = [];
   for (const c of ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid']) {
     const j = await get(`https://data.sec.gov/api/xbrl/companyconcept/CIK${pad}/us-gaap/${c}.json`, { 'User-Agent': SEC_UA });
-    await sleep(150);
-    if (j && j.units && j.units['USD/shares']) { units = j.units['USD/shares']; concept = c; break; }
+    await sleep(200); // SEC 규칙: 초당 10번 아래
+    const u = j && j.units && j.units['USD/shares'];
+    if (!u) continue;
+    let n = 0; for (const [e, v] of P.secQuarters(u)) if (!q.has(e)) { q.set(e, v); n++; }
+    if (n) used.push(c);
   }
-  const divs = units ? P.secQuarters(units) : [];
-  if (!divs.length) return null;
+  const c = P.secClean([...q.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), builtAt.slice(0, 10));
+  if (c.drop) { console.log('  뺌', tk, c.drop); return null; }
+  const divs = c.divs, concept = used.join(' + ');
   return {
     sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', exchange: 'SEC CIK ' + cik,
     asOf: divs[divs.length - 1][0], price: null, priceDate: null, priceKind: 'none', months: [], divs, divDateKind: 'fiscal',
-    source: `SEC EDGAR XBRL (${concept}, 회계 분기 기준)`, builtAt, warn: [],
+    source: `SEC EDGAR XBRL (${concept}, 회계 분기 기준)`, builtAt, warn: c.warn,
   };
 }
 
@@ -177,20 +182,26 @@ for (const [code, name, corp, pref] of KR) {
   console.log('ok', code, name, '기준', rec.asOf, '주가(역산)', rec.price, rec.priceDate, '배당', rec.divs.length, '회 |', rec.dart.dividends.map((r) => `${r.year}:${r.dps}`).join(' '), rec.warn.join(' / '));
 }
 
-if (!SEC_UA) console.log('SEC_USER_AGENT 없음 — 미국 주식은 건너뜀(앱에서 내 키·직접 입력으로 계산)');
-else {
-  const t = await get('https://www.sec.gov/files/company_tickers.json', { 'User-Agent': SEC_UA });
-  const cikMap = {}; if (t) for (const v of Object.values(t)) cikMap[v.ticker] = v.cik_str;
-  if (!t) console.log('SEC 목록 실패(연락처 확인 필요)');
-  for (const [tk, name] of US) {
-    if (!want(tk)) continue;
-    let rec = t ? await secStock(tk, name, cikMap) : null;
-    if (!rec) { const old = readOld(tk); if (old && old.priceKind === 'none') { rec = { ...old, kept: true }; console.log('  전 자료 유지', tk); } }
-    if (!rec) { console.log('실패', tk); continue; }
-    writeFileSync(fileOf(tk), JSON.stringify(rec));
-    index.push({ sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', price: null, asOf: rec.asOf, divCount: rec.divs.length, warn: rec.warn.length });
-    console.log('ok', tk, name, '배당', rec.divs.length, '회', rec.divs.slice(-4).map((d) => d.join(':')).join(' '));
+// SEC 는 요청마다 "이름 + 연락 메일"이 필요하다(공정 접속 규칙, 초당 10번 아래). 메일은 코드에 적지 않고 환경변수로만 받는다.
+if (!SEC_UA) console.log('SEC_USER_AGENT 없음 — 미국 주식은 전에 만든 파일을 그대로 둠');
+const secList = SEC_UA ? await get('https://www.sec.gov/files/company_tickers.json', { 'User-Agent': SEC_UA }) : null;
+if (SEC_UA && !secList) console.log('SEC 목록 실패(연락처 확인 필요) — 전 자료 유지');
+const cikMap = {}; if (secList) for (const v of Object.values(secList)) cikMap[v.ticker] = v.cik_str;
+for (const [tk, name] of US) {
+  if (!want(tk)) continue;
+  let rec = secList ? await secStock(tk, name, cikMap) : null;
+  if (!rec && !secList) {
+    const old = readOld(tk);
+    if (old && old.priceKind === 'none') {
+      const c = P.secClean(old.divs, builtAt.slice(0, 10));
+      if (c.drop) console.log('  뺌', tk, c.drop);
+      else { rec = { ...old, divs: c.divs, asOf: c.divs[c.divs.length - 1][0], warn: [...new Set([...(old.warn || []), ...c.warn])], kept: true }; console.log('  전 자료 유지', tk); }
+    }
   }
+  if (!rec) { console.log('실패', tk); continue; }
+  writeFileSync(fileOf(tk), JSON.stringify(rec));
+  index.push({ sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', price: null, asOf: rec.asOf, divCount: rec.divs.length, warn: rec.warn.length });
+  console.log('ok', tk, name, '배당', rec.divs.length, '회', rec.divs[0] && rec.divs[0][0], '~', rec.divs.slice(-4).map((d) => d.join(':')).join(' '));
 }
 
 const order = [...KR.map((x) => x[0]), ...US.map((x) => x[0])];

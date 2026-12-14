@@ -179,7 +179,24 @@ if (fs.existsSync(samsungFile)) {
     assert.equal(rec.dart.dividends.find((r) => r.year === 2025).dps, 1668);
     assert.ok(s.specials.length >= 1, '2020년 특별 배당을 찾아야 함');
     assert.ok(rec.dart.financials.length >= 5 && rec.dart.financials.every((f) => f.revenue > 0));
+  });  t('SEC 누적(6·9개월)만 있는 분기도 뺄셈으로 채움', () => {
+    const u = [
+      { start: '2024-01-01', end: '2024-03-31', val: 0.5, filed: '2024-05-01' },
+      { start: '2024-01-01', end: '2024-06-30', val: 1.0, filed: '2024-08-01' },
+      { start: '2024-01-01', end: '2024-09-30', val: 1.5, filed: '2024-11-01' },
+      { start: '2024-01-01', end: '2024-12-31', val: 2.1, filed: '2025-02-01' },
+    ];
+    assert.deepEqual(P.secQuarters(u), [['2024-03-31', 0.5], ['2024-06-30', 0.5], ['2024-09-30', 0.5], ['2024-12-31', 0.6]]);
   });
+  t('SEC 정리: 끊긴 구간 뒤만 쓰고, 오래되거나 짧은 자료는 뺌', () => {
+    const q = (y) => [[y + '-03-31', 1], [y + '-06-30', 1], [y + '-09-30', 1], [y + '-12-31', 1]];
+    const a = P.secClean([...q(2018), ...q(2020), ...q(2021), ...q(2022)], '2023-03-01');
+    assert.equal(a.drop, null); assert.equal(a.divs[0][0], '2020-03-31'); assert.equal(a.divs.length, 12); assert.equal(a.warn.length, 1);
+    assert.match(P.secClean([...q(2016), ...q(2017), ...q(2018)], '2026-12-14').drop, /오래됨/);
+    assert.match(P.secClean([['2012-03-31', 0.1458]], '2012-06-01').drop, /1분기뿐/);
+    assert.match(P.secClean([...q(2024), ['2026-06-30', 1], ['2026-09-30', 1]], '2026-12-14').drop, /2분기뿐/);
+  });
+
   t('삼성전자 1억 원 20년: C ≥ B ≥ A, 값이 모두 숫자', () => {
     const sim = E.simulate({ amount: 1e8, price: s.price, fx: 1, dps: s.ttmRegular, freq: s.freq, years: 20, priceGrowth: 0.03, divGrowth: 0.03, taxRate: 0.154, fractional: false, feePct: 0.00015, crash: { year: 3, pct: 0.3, divCutPct: 0, recoverYears: 2 } });
     const last = (k) => sim[k].rows[20].total;
@@ -191,6 +208,27 @@ if (fs.existsSync(samsungFile)) {
   t('직접 넣은 주가로 요약하면 배당수익률이 그 주가 기준', () => {
     const s2 = E.summary(rec, 100000);
     near(s2.yieldPct, s.ttm / 100000 * 100);
+  });
+  t('미국 자료는 모두 이어진 8분기 이상, 1년 안의 최신 자료', () => {
+    const dir = path.join(__dirname, '..', 'data');
+    const ix = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+    for (const x of ix.list.filter((y) => y.market === 'US')) {
+      const r = JSON.parse(fs.readFileSync(path.join(dir, x.sym + '.json'), 'utf8'));
+      const c = P.secClean(r.divs, ix.builtAt.slice(0, 10));
+      assert.equal(c.drop, null, x.sym); assert.equal(c.divs.length, r.divs.length, x.sym + ' 끊김');
+    }
+  });
+  t('미국 회계 분기(52·53주)도 최근 12개월은 4분기만', () => {
+    const dir = path.join(__dirname, '..', 'data');
+    for (const s of ['AAPL', 'PEP']) {
+      const f = path.join(dir, s + '.json'); if (!fs.existsSync(f)) continue;
+      const r = JSON.parse(fs.readFileSync(f, 'utf8')), last4 = r.divs.slice(-4).reduce((x, d) => x + d[1], 0);
+      near(E.summary(r, 100).ttm, last4);
+    }
+  });
+  t('공개 자료에 메일 주소 없음', () => {
+    const dir = path.join(__dirname, '..', 'data');
+    for (const f of fs.readdirSync(dir)) assert.ok(!/[\w.+-]+@[\w-]+\.[\w.]+/.test(fs.readFileSync(path.join(dir, f), 'utf8')), f);
   });
   t('공개 자료에 야후·네이버 흔적 없음', () => {
     const dir = path.join(__dirname, '..', 'data');

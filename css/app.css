@@ -1,6 +1,6 @@
 :root {
   --navy: #14213d; --mint: #2ec4b6; --bg: #f4f6fa; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e3e7ee;
-  --up: #d63031; --down: #1e6fd9; --real: #1f3b73; --calc: #0f8f80; --assume: #c26a00;
+  --up: #d63031; --down: #1e6fd9; --real: #1f3b73; --calc: #0b7a6d; --assume: #a35a00;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; padding-bottom: 40px; }
@@ -100,5 +100,5 @@ label.inline { display: inline-flex; }
   th, td { padding: 6px 5px; }
 }
 
-.tag.input { background: #c77700; }
+.tag.input { background: #7a4a12; }
 .pxrow small.hint, #pxHint { display:block; }

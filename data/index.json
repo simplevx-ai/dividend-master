@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-14T10:19:49.669Z",
+ "builtAt": "2026-12-14T11:30:41.932Z",
  "fx": {
   "rate": 1317.46,
   "date": "2026-12-04",
@@ -125,6 +125,83 @@
    "asOf": "2026-09-30",
    "divCount": 28,
    "warn": 0
+  },
+  {
+   "sym": "AAPL",
+   "name": "애플",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-26",
+   "divCount": 28,
+   "warn": 1
+  },
+  {
+   "sym": "MSFT",
+   "name": "마이크로소프트",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-30",
+   "divCount": 73,
+   "warn": 0
+  },
+  {
+   "sym": "PG",
+   "name": "프록터앤드갬블",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-30",
+   "divCount": 13,
+   "warn": 0
+  },
+  {
+   "sym": "PEP",
+   "name": "펩시코",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-05",
+   "divCount": 71,
+   "warn": 1
+  },
+  {
+   "sym": "JPM",
+   "name": "JP모건체이스",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-30",
+   "divCount": 35,
+   "warn": 1
+  },
+  {
+   "sym": "VZ",
+   "name": "버라이즌",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-30",
+   "divCount": 71,
+   "warn": 1
+  },
+  {
+   "sym": "ABBV",
+   "name": "애브비",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-30",
+   "divCount": 20,
+   "warn": 1
   }
  ]
 }

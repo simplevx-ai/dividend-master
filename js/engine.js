@@ -26,8 +26,9 @@
   };
 
   /** 최근 12개월(asOf 기준) 배당 합계. regular=true 면 특별 배당 대신 정기 배당 추정값을 더함 */
-  E.ttm = function (marked, asOf, regular) {
-    const cut = yearsBack(asOf, 1), end = toDate(asOf);
+  // days: 회계 분기 끝(52·53주 회계연도)은 날짜가 조금씩 밀려 1년 안에 5번이 들어올 수 있어 350일로 자름
+  E.ttm = function (marked, asOf, regular, days) {
+    const end = toDate(asOf), cut = days ? new Date(end.getTime() - days * 864e5) : yearsBack(asOf, 1);
     return marked.filter((d) => { const t = toDate(d.date); return t > cut && t <= end; }).reduce((s, d) => s + (regular ? d.regular : d.amount), 0);
   };
 
@@ -81,7 +82,8 @@
     const marked = E.markSpecials(rec.divs || []);
     const ann = E.annual(marked);
     const lastYear = asOf.slice(5, 10) === '12-31' ? +asOf.slice(0, 4) : +asOf.slice(0, 4) - 1; // 다 끝난 마지막 해
-    const ttm = E.ttm(marked, asOf, false), ttmRegular = E.ttm(marked, asOf, true);
+    const win = rec.divDateKind === 'fiscal' ? 350 : null;
+    const ttm = E.ttm(marked, asOf, false, win), ttmRegular = E.ttm(marked, asOf, true, win);
     const freq = E.frequency(rec.divs || [], asOf);
     return {
       asOf, price, currency: rec.currency, marked, annual: ann, lastYear,

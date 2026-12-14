@@ -71,6 +71,17 @@ function secQuarters(units) {
   const all = [...latest.values()];
   const q = new Map();
   for (const x of all) { const d = days(x.start, x.end); if (d >= 80 && d <= 100) q.set(x.end, x.val); }
+  // 누적(6·9·12개월) 값만 있는 분기: 같은 시작일의 바로 앞 누적값을 뺀다
+  const byStart = new Map();
+  for (const x of all) { if (!byStart.has(x.start)) byStart.set(x.start, []); byStart.get(x.start).push(x); }
+  for (const g of byStart.values()) {
+    g.sort((a, b) => (a.end < b.end ? -1 : 1));
+    for (let i = 1; i < g.length; i++) {
+      const a = g[i - 1], b = g[i], gap = days(a.end, b.end);
+      if (gap < 80 || gap > 100 || q.has(b.end) || days(b.start, b.end) > 380) continue;
+      const v = b.val - a.val; if (v >= 0) q.set(b.end, Math.round(v * 1e4) / 1e4);
+    }
+  }
   for (const y of all) {
     const d = days(y.start, y.end); if (d < 340 || d > 380 || q.has(y.end)) continue;
     const inside = [...q.entries()].filter(([e]) => e > y.start && e < y.end);
@@ -79,4 +90,18 @@ function secQuarters(units) {
   return [...q.entries()].filter(([, v]) => v > 0).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 }
 
-module.exports = { dnum, alotRow, quartersFromCumulative, secQuarters };
+// 미국 분기 배당 정리: 빈 구간(120일 넘게 끊김) 뒤의 이어진 부분만 쓰고,
+// 마지막 자료가 오래됐거나(400일) 8분기보다 짧으면 쓰지 않는다(지어내지 않음).
+function secClean(divs, today) {
+  const days = (a, b) => (new Date(b) - new Date(a)) / 864e5;
+  const d = (divs || []).filter((x) => x[1] > 0);
+  if (!d.length) return { divs: [], warn: [], drop: '배당 자료 없음' };
+  let s = 0; for (let i = 1; i < d.length; i++) if (days(d[i - 1][0], d[i][0]) > 120) s = i;
+  const run = d.slice(s), warn = [];
+  if (s > 0) warn.push(`${d[s - 1][0]} 뒤에 SEC 자료가 끊겨 ${run[0][0]}부터만 씀`);
+  if (days(run[run.length - 1][0], today) > 400) return { divs: [], warn, drop: `마지막 자료가 ${run[run.length - 1][0]}로 오래됨` };
+  if (run.length < 8) return { divs: [], warn, drop: `이어진 자료가 ${run.length}분기뿐` };
+  return { divs: run, warn, drop: null };
+}
+
+module.exports = { dnum, alotRow, quartersFromCumulative, secQuarters, secClean };
