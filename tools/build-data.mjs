@@ -143,26 +143,43 @@ async function dartStock(code, name, corp, isPref) {
 
 // ---------- SEC EDGAR (연락처가 있을 때만) ----------
 const SEC_UA = (process.env.SEC_USER_AGENT || '').trim();
+// 회사 번호(CIK) 고정·추가: 엑슨모빌은 2026년 지주회사(ExxonMobil Holdings, 2115436)로 바뀌어 옛 번호(34088) 자료도 합친다
+const CIK_FIX = { KO: [21344], JNJ: [200406], O: [726728], XOM: [2115436, 34088] };
+const IR_DIR = join(dirname(fileURLToPath(import.meta.url)), 'ir-check');
+const readIr = (tk) => { try { return JSON.parse(readFileSync(join(IR_DIR, tk + '.json'), 'utf8')); } catch (e) { return null; } };
 async function secStock(tk, name, cikMap) {
-  const cik = cikMap[tk]; if (!cik) return null;
-  const pad = String(cik).padStart(10, '0');
-  // 두 항목을 모두 받아 합친다: 선언 기준을 먼저 쓰고, 빈 분기만 지급 기준으로 채움
-  const q = new Map(), used = [];
-  for (const c of ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid']) {
-    const j = await get(`https://data.sec.gov/api/xbrl/companyconcept/CIK${pad}/us-gaap/${c}.json`, { 'User-Agent': SEC_UA });
+  const ciks = [...new Set([...(CIK_FIX[tk] || []), cikMap[tk]].filter(Boolean))];
+  if (!ciks.length) return null;
+  // companyfacts: 회사가 낸 모든 XBRL 항목. 주당 배당 항목을 모두 모은다(여러 CIK면 합침)
+  const byName = new Map();
+  for (const cik of ciks) {
+    const j = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, '0')}.json`, { 'User-Agent': SEC_UA });
     await sleep(200); // SEC 규칙: 초당 10번 아래
-    const u = j && j.units && j.units['USD/shares'];
-    if (!u) continue;
-    let n = 0; for (const [e, v] of P.secQuarters(u)) if (!q.has(e)) { q.set(e, v); n++; }
-    if (n) used.push(c);
+    if (!j || !j.facts) { console.log('  SEC companyfacts 없음', tk, cik); continue; }
+    for (const [ns, obj] of Object.entries(j.facts)) for (const [nm, f] of Object.entries(obj)) {
+      const u = f.units && f.units['USD/shares']; if (!u) continue;
+      const k = ns + ':' + nm; byName.set(k, (byName.get(k) || []).concat(u));
+    }
   }
-  const c = P.secClean([...q.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), builtAt.slice(0, 10));
+  const ir = readIr(tk);
+  const pick = P.secPick([...byName.entries()].map(([n, u]) => ({ name: n, units: u })), !!ir, builtAt.slice(0, 10));
+  let divs = pick.divs; const warn = [];
+  let irNote = '';
+  if (ir) {
+    const v = P.irVerify(divs, ir);
+    console.log('  IR 대조', tk, '맞음', v.checked, '분기 | 안 맞음', v.bad.join(',') || '없음', '| IR 뒤', v.after);
+    if (v.lastBad) warn.push(`${v.lastBad} 분기가 회사 IR 기록과 달라 그 뒤부터만 씀`);
+    if (v.checked < 8) { console.log('  뺌', tk, 'IR과 맞는 분기가', v.checked, '개뿐'); return null; }
+    divs = v.divs; irNote = `, 회사 IR 배당 기록(${ir.read} 읽음)과 분기마다 대조`;
+  }
+  const c = P.secClean(divs, builtAt.slice(0, 10), !!ir);
   if (c.drop) { console.log('  뺌', tk, c.drop); return null; }
-  const divs = c.divs, concept = used.join(' + ');
+  const concept = pick.used.map((n) => n.replace(/^us-gaap:/, '')).join(' + ');
   return {
-    sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', exchange: 'SEC CIK ' + cik,
-    asOf: divs[divs.length - 1][0], price: null, priceDate: null, priceKind: 'none', months: [], divs, divDateKind: 'fiscal',
-    source: `SEC EDGAR XBRL (${concept}, 회계 분기 기준)`, builtAt, warn: c.warn,
+    sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', exchange: 'SEC CIK ' + ciks.join('·'),
+    asOf: c.divs[c.divs.length - 1][0], price: null, priceDate: null, priceKind: 'none', months: [], divs: c.divs, divDateKind: 'fiscal',
+    source: `SEC EDGAR XBRL (${concept}, 회계 분기 기준${irNote})`, builtAt, warn: [...warn, ...c.warn],
+    ...(ir ? { payFreq: P.irPayFreq(ir, c.divs[c.divs.length - 1][0]) } : {}),
   };
 }
 
@@ -193,9 +210,9 @@ for (const [tk, name] of US) {
   if (!rec && !secList) {
     const old = readOld(tk);
     if (old && old.priceKind === 'none') {
-      const c = P.secClean(old.divs, builtAt.slice(0, 10));
+      const c = P.secClean(old.divs, builtAt.slice(0, 10), !!readIr(tk));
       if (c.drop) console.log('  뺌', tk, c.drop);
-      else { rec = { ...old, divs: c.divs, asOf: c.divs[c.divs.length - 1][0], warn: [...new Set([...(old.warn || []), ...c.warn])], kept: true }; console.log('  전 자료 유지', tk); }
+      else { const ir = readIr(tk); rec = { ...old, ...(ir ? { payFreq: P.irPayFreq(ir, c.divs[c.divs.length - 1][0]) } : {}), divs: c.divs, asOf: c.divs[c.divs.length - 1][0], warn: [...new Set([...(old.warn || []), ...c.warn])], kept: true }; console.log('  전 자료 유지', tk); }
     }
   }
   if (!rec) { console.log('실패', tk); continue; }

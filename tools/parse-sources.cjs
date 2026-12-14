@@ -92,16 +92,87 @@ function secQuarters(units) {
 
 // 미국 분기 배당 정리: 빈 구간(120일 넘게 끊김) 뒤의 이어진 부분만 쓰고,
 // 마지막 자료가 오래됐거나(400일) 8분기보다 짧으면 쓰지 않는다(지어내지 않음).
-function secClean(divs, today) {
+// keepSpikes=false 이면 한 분기만 앞뒤 분기의 1.25배 넘게 튀는 값(다음 분기에 다시 내려감)은 SEC 입력 오류로 보고 뺀다
+// (회사 IR 기록과 대조해 맞은 자료는 keepSpikes=true 로 그대로 둠)
+function secClean(divs, today, keepSpikes) {
   const days = (a, b) => (new Date(b) - new Date(a)) / 864e5;
-  const d = (divs || []).filter((x) => x[1] > 0);
+  let d = (divs || []).filter((x) => x[1] > 0);
   if (!d.length) return { divs: [], warn: [], drop: '배당 자료 없음' };
+  const warn0 = [];
+  if (!keepSpikes) {
+    const src = d;
+    d = src.filter((x, i) => {
+      const a = src[i - 1], b = src[i + 1]; if (!a || !b) return true;
+      const hi = Math.max(a[1], b[1]);
+      if (x[1] > 1.25 * hi) { warn0.push(`${x[0]} 분기 값(${x[1]})이 앞뒤 분기와 크게 달라 SEC 입력 오류로 보고 뺌`); return false; }
+      return true;
+    });
+  }
   let s = 0; for (let i = 1; i < d.length; i++) if (days(d[i - 1][0], d[i][0]) > 120) s = i;
-  const run = d.slice(s), warn = [];
+  const run = d.slice(s), warn = warn0;
   if (s > 0) warn.push(`${d[s - 1][0]} 뒤에 SEC 자료가 끊겨 ${run[0][0]}부터만 씀`);
   if (days(run[run.length - 1][0], today) > 400) return { divs: [], warn, drop: `마지막 자료가 ${run[run.length - 1][0]}로 오래됨` };
   if (run.length < 8) return { divs: [], warn, drop: `이어진 자료가 ${run.length}분기뿐` };
   return { divs: run, warn, drop: null };
 }
 
-module.exports = { dnum, alotRow, quartersFromCumulative, secQuarters, secClean };
+// SEC companyfacts 한 회사(여러 CIK 가능)의 주당 배당 항목들에서 분기 배당 고르기.
+// facts: [{ name, units }] (units = USD/shares 값 목록). 가장 최근까지 이어지는 항목을 바탕으로 쓰고,
+// 다른 항목은 겹치는 분기가 4개 넘게 90% 이상 같을 때만(또는 irCheck가 있으면 겹침 없이도) 빈 분기를 채운다.
+const DIV_BAD = /Payable|Receivable|Preferred|Accrued|Unpaid|Reinvest|Noncontrolling|LimitedPartner|Subsidiar|Investee|EquityMethod|Option|Warrant|Conversion|Liquidat|Tax|Withh/i;
+function secPick(facts, allowNoOverlap, today) {
+  const pri = (n) => (/CommonStockDividendsPerShareDeclared$/.test(n) ? 0 : /CommonStockDividendsPerShareCashPaid$/.test(n) ? 1 : 2);
+  const cands = (facts || []).filter((f) => /Dividend|Distribution/i.test(f.name) && !DIV_BAD.test(f.name))
+    .map((f) => ({ name: f.name, q: new Map(secQuarters(f.units)) })).filter((c) => c.q.size);
+  if (!cands.length) return { divs: [], used: [] };
+  // 바탕 항목: 정리(secClean) 뒤에도 남는 항목 가운데 가장 최근까지 이어진 것 → 같으면 선언·지급 순, 긴 것
+  const t = today || new Date().toISOString().slice(0, 10);
+  const good = cands.map((c) => ({ c, k: secClean([...c.q.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), t) })).filter((x) => !x.k.drop);
+  if (!good.length) return { divs: [], used: [] };
+  const lastOf = (x) => x.k.divs[x.k.divs.length - 1][0];
+  good.sort((a, b) => (lastOf(a) !== lastOf(b) ? (lastOf(a) < lastOf(b) ? 1 : -1) : pri(a.c.name) - pri(b.c.name) || b.k.divs.length - a.k.divs.length));
+  const base = good[0].c;
+  const q = new Map(base.q), used = [base.name];
+  const same = (a, b) => Math.abs(a - b) <= Math.max(0.0006, 0.003 * Math.max(a, b));
+  for (const c of cands.filter((x) => x !== base).sort((a, b) => pri(a.name) - pri(b.name) || b.q.size - a.q.size)) {
+    const ov = [...c.q.keys()].filter((k) => q.has(k)), ok = ov.filter((k) => same(q.get(k), c.q.get(k))).length;
+    if (!((ov.length >= 4 && ok / ov.length >= 0.9) || (allowNoOverlap && ov.length === 0))) continue;
+    let n = 0; for (const [k, v] of c.q) if (!q.has(k)) { q.set(k, v); n++; }
+    if (n) used.push(c.name);
+  }
+  return { divs: [...q.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), used };
+}
+
+// 회사 IR 기록과 대조: SEC 분기(끝날 e) 값이 그 석 달 동안의 IR 배당 합(지급일·배당락일·발표일 가운데 하나 기준)과 맞는지.
+// IR 기록이 있는 기간만 쓰고, 맞지 않는 분기가 있으면 그 뒤부터만 쓴다. IR 기록보다 새 분기는 그대로 두고 알림.
+function irVerify(divs, ir) {
+  const ix = (k) => ir.cols.indexOf(k);
+  const iEx = ix('exDate'), iPay = ix('payDate'), iAnn = ix('announced') >= 0 ? ix('announced') : ix('declared'), iAmt = ix('amount');
+  const rows = ir.rows.map((r) => ({ ex: iEx >= 0 ? r[iEx] : null, pay: iPay >= 0 ? r[iPay] : null, ann: iAnn >= 0 ? r[iAnn] : null, amt: r[iAmt] }));
+  const dates = rows.flatMap((r) => [r.ex, r.pay, r.ann]).filter(Boolean).sort();
+  const first = dates[0], last = dates[dates.length - 1];
+  const back3 = (e) => { const d = new Date(e + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 3); return d.toISOString().slice(0, 10); };
+  const same = (a, b) => Math.abs(a - b) <= Math.max(0.0006, 0.003 * Math.max(a, b));
+  const res = [];
+  for (const [e, v] of divs) {
+    const s = back3(e);
+    if (s < first) { res.push([e, v, 'before']); continue; }
+    if (e > last) { res.push([e, v, 'after']); continue; }
+    const sums = ['pay', 'ex', 'ann'].map((k) => rows.filter((r) => r[k] && r[k] > s && r[k] <= e).reduce((t, r) => t + r.amt, 0));
+    res.push([e, v, sums.some((t) => t > 0 && same(t, v)) ? 'ok' : 'bad', sums]);
+  }
+  let cut = 0; res.forEach((r, i) => { if (r[2] === 'bad' || r[2] === 'before') cut = i + 1; });
+  const keep = res.slice(cut).filter((r) => r[2] === 'ok' || r[2] === 'after');
+  const bad = res.filter((r) => r[2] === 'bad').map((r) => r[0]);
+  return { divs: keep.map((r) => [r[0], r[1]]), checked: keep.filter((r) => r[2] === 'ok').length, after: keep.filter((r) => r[2] === 'after').length, bad, lastBad: bad[bad.length - 1] || null };
+}
+
+// 회사 IR 기록에서 기준일까지 1년 동안 지급(없으면 배당락) 횟수 → 1·2·4·12 가운데 가까운 값
+function irPayFreq(ir, asOf) {
+  const k = ir.cols.indexOf('payDate') >= 0 ? ir.cols.indexOf('payDate') : ir.cols.indexOf('exDate');
+  const e = new Date(asOf), s = new Date(e); s.setFullYear(s.getFullYear() - 1);
+  const n = ir.rows.filter((r) => new Date(r[k]) > s && new Date(r[k]) <= e).length;
+  return n ? [1, 2, 4, 12].reduce((b, f) => (Math.abs(f - n) < Math.abs(b - n) ? f : b), 1) : null;
+}
+
+module.exports = { dnum, alotRow, quartersFromCumulative, secQuarters, secClean, secPick, irVerify, irPayFreq };

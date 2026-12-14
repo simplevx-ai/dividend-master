@@ -188,6 +188,50 @@ if (fs.existsSync(samsungFile)) {
     ];
     assert.deepEqual(P.secQuarters(u), [['2024-03-31', 0.5], ['2024-06-30', 0.5], ['2024-09-30', 0.5], ['2024-12-31', 0.6]]);
   });
+  t('SEC 항목 고르기: 가장 최근까지 이어진 항목 바탕, 맞는 항목만 빈 분기 채움', () => {
+    const qv = (e, v, s) => ({ start: s, end: e, val: v, filed: '2026-01-01' });
+    const decl = { name: 'us-gaap:CommonStockDividendsPerShareDeclared', units: [qv('2018-03-31', 1, '2018-01-01'), qv('2018-06-30', 1, '2018-04-01')] };
+    const ends = []; for (const y of [2018, 2019]) for (const m of ['03-31', '06-30', '09-30', '12-31']) ends.push(y + '-' + m);
+    const paid = { name: 'us-gaap:CommonStockDividendsPerShareCashPaid', units: [...ends, '2020-03-31'].map((e) => qv(e, 1, new Date(new Date(e) - 89 * 864e5).toISOString().slice(0, 10))) };
+    const wrong = { name: 'xx:DividendsSomething', units: [qv('2020-06-30', 9, '2020-04-01')] };
+    const pay = { name: 'us-gaap:DividendsPayableCurrent', units: [qv('2020-03-31', 5, '2020-01-01')] };
+    const r = P.secPick([decl, paid, wrong, pay], false, '2020-06-01');
+    assert.equal(r.divs.length, 9); assert.equal(r.used[0], paid.name); assert.ok(!r.divs.some((x) => x[1] === 9)); assert.ok(!r.used.some((n) => /Payable/.test(n)));
+    assert.equal(P.secPick([pay], false, '2020-06-01').divs.length, 0);
+  });
+  t('회사 IR 대조: 분기 지급 합과 맞으면 통과, 다르면 그 뒤부터만', () => {
+    const ir = JSON.parse(fs.readFileSync(path.join(__dirname, 'ir-check', 'JNJ.json'), 'utf8'));
+    const qs = []; for (let y = 2015; y <= 2026; y++) for (const m of ['03-31', '06-30', '09-30', '12-31']) qs.push(y + '-' + m);
+    qs.pop();
+    const paidIn = (e) => { const s = new Date(e); s.setMonth(s.getMonth() - 3); return ir.rows.filter((r) => new Date(r[2]) > s && new Date(r[2]) <= new Date(e)).reduce((a, r) => a + r[1], 0); };
+    const sec = qs.map((e) => [e, Math.round(paidIn(e) * 1e4) / 1e4]);
+    const v = P.irVerify(sec, ir); assert.equal(v.bad.length, 0); assert.equal(v.checked, sec.length);
+    const broken = sec.map((x) => (x[0] === '2020-06-30' ? [x[0], 2.02] : x));
+    const w = P.irVerify(broken, ir); assert.deepEqual(w.bad, ['2020-06-30']); assert.equal(w.divs[0][0], '2020-09-30');
+  });
+  t('회사 IR 대조: 월 배당(리얼티인컴)은 석 달 합과 비교', () => {
+    const ir = JSON.parse(fs.readFileSync(path.join(__dirname, 'ir-check', 'O.json'), 'utf8'));
+    const sum = (e) => { const s = new Date(e); s.setMonth(s.getMonth() - 3); return ir.rows.filter((r) => new Date(r[3]) > s && new Date(r[3]) <= new Date(e)).reduce((a, r) => a + r[1], 0); };
+    const sec = ['2025-03-31', '2025-06-30', '2025-09-30', '2025-12-31', '2026-03-31', '2026-06-30', '2026-09-30'].map((e) => [e, Math.round(sum(e) * 1e4) / 1e4]);
+    assert.ok(sec.every((x) => x[1] > 0.79 && x[1] < 0.83));
+    assert.equal(P.irVerify(sec, ir).bad.length, 0);
+    assert.equal(ir.rows.filter((r) => r[2] >= '2025-01-01' && r[2] < '2026-01-01').length, 12); // 지급일 기준 1년 12번
+  });
+  t('SEC 정리: 한 분기만 튀고 다시 내려가는 값은 오류로 빼고, IR로 맞춘 자료는 그대로', () => {
+    const d = [['2018-03-31', 0.56], ['2018-06-30', 1.12], ['2018-09-30', 0.8], ['2018-12-31', 0.8]];
+    assert.deepEqual(P.secClean(d, '2019-01-31').divs.map((x) => x[0]).includes('2018-06-30'), false);
+    assert.equal(P.secClean([...d, ...['2019-03-31', '2019-06-30', '2019-09-30', '2019-12-31'].map((e) => [e, 0.8])], '2020-01-31', true).divs.length, 8);
+  });
+  t('회계 분기(52·53주)가 1월 초에 끝나도 앞 해 배당으로 묶음', () => {
+    const r = { divDateKind: 'fiscal', asOf: '2024-12-29', currency: 'USD', divs: [['2023-01-01', 1.13], ['2023-04-02', 1.13], ['2023-07-02', 1.19], ['2023-10-01', 1.19], ['2023-12-31', 1.19], ['2024-03-31', 1.19], ['2024-06-30', 1.24], ['2024-09-29', 1.24], ['2024-12-29', 1.24]] };
+    const a = E.summary(r, 100).annual; assert.equal(a.find((x) => x.year === 2023).count, 4); assert.equal(a.find((x) => x.year === 2024).count, 4);
+  });
+  t('리얼티인컴은 지급 횟수 1년 12번(회사 IR), 나머지 3곳은 4번', () => {
+    for (const [s, f] of [['O', 12], ['KO', 4], ['JNJ', 4], ['XOM', 4]]) {
+      const ir = JSON.parse(fs.readFileSync(path.join(__dirname, 'ir-check', s + '.json'), 'utf8'));
+      assert.equal(P.irPayFreq(ir, '2026-09-30'), f, s);
+    }
+  });
   t('SEC 정리: 끊긴 구간 뒤만 쓰고, 오래되거나 짧은 자료는 뺌', () => {
     const q = (y) => [[y + '-03-31', 1], [y + '-06-30', 1], [y + '-09-30', 1], [y + '-12-31', 1]];
     const a = P.secClean([...q(2018), ...q(2020), ...q(2021), ...q(2022)], '2023-03-01');

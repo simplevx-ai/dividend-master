@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.4.0';
+  const APP_VERSION = '0.4.1';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -155,7 +155,7 @@
         <div><small>1주 가격 <span class="tag ${tc}">${tt}</span></small><b>${px ? money(px, cur) : '데이터 없음'}</b>${krw}<em>${esc(pxLabel())}</em></div>
         <div><small>최근 12개월 배당 <span class="tag real">실제</span></small><b>${money(s.ttm, cur)}</b><em>${s.asOf}까지 · 배당수익률 ${s.yieldPct == null ? '데이터 없음' : s.yieldPct.toFixed(2) + '%'}</em></div>
         <div><small>정기 배당 추정 <span class="tag calc">계산</span></small><b>${money(s.ttmRegular, cur)}</b><em>${s.specials.length && s.ttmRegular < s.ttm ? '특별 배당 빼고' : '특별 배당 없음'}${s.yieldRegularPct == null ? '' : ' · ' + s.yieldRegularPct.toFixed(2) + '%'}</em></div>
-        <div><small>지급 횟수 <span class="tag calc">계산</span></small><b>${s.freq ? '1년 ' + s.freq + '번' : '데이터 없음'}</b><em>최근 2년 기준</em></div>
+        <div><small>지급 횟수 <span class="tag calc">계산</span></small><b>${s.freq ? '1년 ' + s.freq + '번' : '데이터 없음'}</b><em>${rec.payFreq ? '회사 IR 지급 기록 기준 · 아래 배당은 분기 합계' : '최근 2년 기준'}</em></div>
         <div><small>배당 성장률 <span class="tag calc">계산</span></small><b>5년 ${pct(s.divCagr5)}</b><em>10년 ${pct(s.divCagr10)} (${s.lastYear}년까지, 정기 배당)</em></div>
         <div><small>주가 연 변화율 <span class="tag calc">계산</span></small><b>5년 ${pct(s.priceCagr5)}</b><em>10년 ${pct(s.priceCagr10)} (배당 빼고${rec.priceKind === 'dart' ? ', DART 역산 주가' : ''})</em></div>
       </div>

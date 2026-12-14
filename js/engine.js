@@ -41,10 +41,10 @@
   };
 
   /** 달력 연도별 배당 합계 [{year,total,regular,count}] */
-  E.annual = function (marked) {
+  E.annual = function (marked, shiftDays) { // shiftDays: 1월 초로 넘어간 회계 분기를 앞 해로 넣으려고 그만큼 당겨서 해를 정함
     const m = new Map();
     for (const d of marked) {
-      const y = +d.date.slice(0, 4);
+      const y = shiftDays ? new Date(toDate(d.date).getTime() - shiftDays * 864e5).getUTCFullYear() : +d.date.slice(0, 4);
       const r = m.get(y) || { year: y, total: 0, regular: 0, count: 0 };
       r.total += d.amount; r.regular += d.regular; r.count += 1; m.set(y, r);
     }
@@ -80,11 +80,11 @@
     const asOf = rec.asOf || rec.priceDate || new Date().toISOString().slice(0, 10);
     if (price === undefined) price = rec.price;
     const marked = E.markSpecials(rec.divs || []);
-    const ann = E.annual(marked);
+    const ann = E.annual(marked, rec.divDateKind === 'fiscal' ? 10 : 0);
     const lastYear = asOf.slice(5, 10) === '12-31' ? +asOf.slice(0, 4) : +asOf.slice(0, 4) - 1; // 다 끝난 마지막 해
     const win = rec.divDateKind === 'fiscal' ? 350 : null;
     const ttm = E.ttm(marked, asOf, false, win), ttmRegular = E.ttm(marked, asOf, true, win);
-    const freq = E.frequency(rec.divs || [], asOf);
+    const freq = rec.payFreq || E.frequency(rec.divs || [], asOf); // payFreq: 회사 IR 기록의 실제 지급 횟수(자료가 분기 합계일 때)
     return {
       asOf, price, currency: rec.currency, marked, annual: ann, lastYear,
       ttm, ttmRegular, freq,

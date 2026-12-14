@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-14T11:30:41.932Z",
+ "builtAt": "2026-12-14T12:16:45.051Z",
  "fx": {
   "rate": 1317.46,
   "date": "2026-12-04",
@@ -149,6 +149,28 @@
    "warn": 0
   },
   {
+   "sym": "KO",
+   "name": "코카콜라",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-10-02",
+   "divCount": 19,
+   "warn": 2
+  },
+  {
+   "sym": "JNJ",
+   "name": "존슨앤드존슨",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-27",
+   "divCount": 66,
+   "warn": 0
+  },
+  {
    "sym": "PG",
    "name": "프록터앤드갬블",
    "kind": "stock",
@@ -156,8 +178,8 @@
    "currency": "USD",
    "price": null,
    "asOf": "2026-09-30",
-   "divCount": 13,
-   "warn": 0
+   "divCount": 37,
+   "warn": 2
   },
   {
    "sym": "PEP",
@@ -171,8 +193,8 @@
    "warn": 1
   },
   {
-   "sym": "JPM",
-   "name": "JP모건체이스",
+   "sym": "O",
+   "name": "리얼티인컴",
    "kind": "stock",
    "market": "US",
    "currency": "USD",
@@ -182,6 +204,28 @@
    "warn": 1
   },
   {
+   "sym": "JPM",
+   "name": "JP모건체이스",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-30",
+   "divCount": 33,
+   "warn": 2
+  },
+  {
+   "sym": "XOM",
+   "name": "엑슨모빌",
+   "kind": "stock",
+   "market": "US",
+   "currency": "USD",
+   "price": null,
+   "asOf": "2026-09-30",
+   "divCount": 15,
+   "warn": 0
+  },
+  {
    "sym": "VZ",
    "name": "버라이즌",
    "kind": "stock",
@@ -189,8 +233,8 @@
    "currency": "USD",
    "price": null,
    "asOf": "2026-09-30",
-   "divCount": 71,
-   "warn": 1
+   "divCount": 74,
+   "warn": 0
   },
   {
    "sym": "ABBV",
