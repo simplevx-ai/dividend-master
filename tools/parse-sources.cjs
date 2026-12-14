@@ -175,4 +175,13 @@ function irPayFreq(ir, asOf) {
   return n ? [1, 2, 4, 12].reduce((b, f) => (Math.abs(f - n) < Math.abs(b - n) ? f : b), 1) : null;
 }
 
-module.exports = { dnum, alotRow, quartersFromCumulative, secQuarters, secClean, secPick, irVerify, irPayFreq };
+// 회사 IR 기록에서 지급 달(마지막 지급일 앞 1년)과 마지막 지급일 → 다음 지급 달 추정에 씀
+function irPayInfo(ir) {
+  const k = ir.cols.indexOf('payDate'); if (k < 0) return null;
+  const ds = ir.rows.map((r) => r[k]).filter(Boolean).sort(); if (!ds.length) return null;
+  const last = ds[ds.length - 1], cut = new Date(last); cut.setFullYear(cut.getFullYear() - 1);
+  const months = [...new Set(ds.filter((d) => new Date(d) > cut).map((d) => +d.slice(5, 7)))].sort((a, b) => a - b);
+  return { months, last, recent: ds.slice(-3), approx: !!ir.note, read: ir.read };
+}
+
+module.exports = { dnum, alotRow, quartersFromCumulative, secQuarters, secClean, secPick, irVerify, irPayFreq, irPayInfo };

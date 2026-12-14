@@ -179,7 +179,7 @@ async function secStock(tk, name, cikMap) {
     sym: tk, name, kind: 'stock', market: 'US', currency: 'USD', exchange: 'SEC CIK ' + ciks.join('·'),
     asOf: c.divs[c.divs.length - 1][0], price: null, priceDate: null, priceKind: 'none', months: [], divs: c.divs, divDateKind: 'fiscal',
     source: `SEC EDGAR XBRL (${concept}, 회계 분기 기준${irNote})`, builtAt, warn: [...warn, ...c.warn],
-    ...(ir ? { payFreq: P.irPayFreq(ir, c.divs[c.divs.length - 1][0]) } : {}),
+    ...(ir ? { payFreq: P.irPayFreq(ir, c.divs[c.divs.length - 1][0]), pay: P.irPayInfo(ir) } : {}),
   };
 }
 
@@ -212,7 +212,7 @@ for (const [tk, name] of US) {
     if (old && old.priceKind === 'none') {
       const c = P.secClean(old.divs, builtAt.slice(0, 10), !!readIr(tk));
       if (c.drop) console.log('  뺌', tk, c.drop);
-      else { const ir = readIr(tk); rec = { ...old, ...(ir ? { payFreq: P.irPayFreq(ir, c.divs[c.divs.length - 1][0]) } : {}), divs: c.divs, asOf: c.divs[c.divs.length - 1][0], warn: [...new Set([...(old.warn || []), ...c.warn])], kept: true }; console.log('  전 자료 유지', tk); }
+      else { const ir = readIr(tk); rec = { ...old, ...(ir ? { payFreq: P.irPayFreq(ir, c.divs[c.divs.length - 1][0]), pay: P.irPayInfo(ir) } : {}), divs: c.divs, asOf: c.divs[c.divs.length - 1][0], warn: [...new Set([...(old.warn || []), ...c.warn])], kept: true }; console.log('  전 자료 유지', tk); }
     }
   }
   if (!rec) { console.log('실패', tk); continue; }

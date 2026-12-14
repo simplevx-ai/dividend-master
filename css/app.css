@@ -102,3 +102,26 @@ label.inline { display: inline-flex; }
 
 .tag.input { background: #7a4a12; }
 .pxrow small.hint, #pxHint { display:block; }
+
+.tag.est { background: #6b3fa0; }
+.pricebox { display: grid; grid-template-columns: 1fr minmax(150px, 220px); gap: 10px; align-items: end; margin-bottom: 6px; }
+.pxshow small { display: block; color: var(--muted); font-size: 12.5px; }
+.pxshow b.price { font-size: 26px; font-variant-numeric: tabular-nums; color: var(--navy); }
+.pxshow b.price.ref { color: #5b6476; }
+.pxshow em { display: block; font-style: normal; font-size: 12.5px; color: var(--muted); }
+.pxin { font-size: 13px; font-weight: 600; }
+.pxin input { margin-top: 4px; }
+.pxhelp { margin: 0 0 10px; }
+.pxhelp button, .linkbtn { font: inherit; font-size: 12.5px; background: none; border: 0; color: var(--down); text-decoration: underline; padding: 0; cursor: pointer; }
+h3.sub { margin-top: 18px; font-size: 15px; }
+.kpis b .tax, .kpis em b { font-weight: 700; color: var(--ink); }
+table.fut td small { display: block; color: var(--muted); font-size: 11.5px; }
+@media (max-width: 520px) { .pricebox { grid-template-columns: 1fr; } .pxshow b.price { font-size: 24px; } }
+table.fut td:first-child { white-space: normal; min-width: 92px; }
+table.fut td small { white-space: normal; }
+@media (max-width: 520px) { table.fut { font-size: 12.5px; } table.fut td, table.fut th { padding: 6px 4px; } }
+
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; box-shadow: 0 4px 16px rgba(0,0,0,.2); max-width: 92vw; }
+.qrbox { margin-top: 10px; text-align: center; }
+.qrbox svg { width: 220px; height: 220px; border: 1px solid var(--line); border-radius: 8px; }
+.qrbox p { margin: 6px 0; }

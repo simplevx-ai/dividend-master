@@ -166,6 +166,69 @@ t('SEC 분기 주당배당: 같은 기간은 늦은 값, 4분기 = 1년 - 1~3분
 
 // 실제 자료로 시험 (DART 로 만든 data/005930.json)
 const samsungFile = path.join(__dirname, '..', 'data', '005930.json');
+
+t('내가 살 가격: 1주 1만 원·배당 500원·100만 원 → 100주, 세후 42,300원, 배당률 5%', () => {
+  const b = E.buy({ price: 10000, dps: 500, fx: 1, taxRate: 0.154, freq: 4, amount: 1000000, fractional: false });
+  assert.equal(b.shares, 100); near(b.grossYear, 50000); near(b.netYear, 42300); near(b.yieldGross, 0.05); near(b.yieldNet, 0.0423); near(b.perPay, 10575);
+  const u = E.buy({ price: 50, dps: 2, fx: 1400, taxRate: 0.15, freq: 4, shares: 10 });
+  near(u.invested, 700000); near(u.grossYear, 28000); near(u.yieldGross, 0.04);
+});
+t('거꾸로: 한 달 10만 원 받으려면 2,837주, 배당률 5%면 1주 1만 원 이하', () => {
+  const n = E.needFor(100000, { price: 10000, dps: 500, fx: 1, taxRate: 0.154, fractional: false });
+  assert.equal(n.shares, 2837); near(n.amount, 28370000);
+  near(E.maxPriceFor(0.05, 500), 10000); assert.equal(E.maxPriceFor(0, 500), null);
+});
+t('원금 회수: 배당 그대로 10년, 성장하면 더 짧음, 배당 0이면 없음', () => {
+  near(E.paybackYears(1000, 100, 0), 10); assert.ok(E.paybackYears(1000, 100, 0.05) < 10); assert.equal(E.paybackYears(1000, 0, 0), null);
+});
+t('5·10년 뒤 매수가 배당률(추정)과 성장률 두 가지', () => {
+  near(E.futureYoc(500, 10000, 0.05, 10), 0.05 * Math.pow(1.05, 10));
+  const c = E.growthCases(0.06, 0.04); near(c.basic, 0.06); near(c.conservative, 0.02);
+  const d = E.growthCases(0.3, null); near(d.basic, 0.15); assert.equal(d.capped, true);
+  const e = E.growthCases(-0.05, null); near(e.conservative, -0.05);
+  const f = E.growthCases(null, null, { g: 0.04, n: 3 }); near(f.basic, 0.04); near(f.conservative, 0.02); assert.equal(f.from, 3);
+  assert.equal(E.growthCases(null, null, null), null);
+});
+t('공공데이터포털 응답에서 그 종목 가장 최근 종가만 고름', () => {
+  const j = { response: { header: { resultCode: '00' }, body: { items: { item: [
+    { basDt: '20261210', srtnCd: '005930', clpr: '106500' }, { basDt: '20261211', srtnCd: '005930', clpr: '107000' }, { basDt: '20261211', srtnCd: '005935', clpr: '88000' }] } } } };
+  assert.deepEqual(E.krPick(j, '005930'), { price: 107000, date: '2026-12-11' });
+  assert.deepEqual(E.krPick({ response: { body: { items: { item: { basDt: '20261211', srtnCd: 'A033780', clpr: '150000' } } } } }, '033780'), { price: 150000, date: '2026-12-11' });
+  assert.equal(E.krPick({ response: { body: { items: '' } } }, '005930'), null);
+  assert.equal(E.krPick(null, '005930'), null);
+});
+t('다음 지급: 발표된 지급일 먼저, 지나면 작년 지급 달로', () => {
+  const rec = { pay: { months: [4, 7, 10, 12], last: '2026-12-15', recent: ['2026-07-01', '2026-10-01', '2026-12-15'] } };
+  const a = E.nextPay(rec, '2026-12-14'); assert.equal(a.payDay, '2026-12-15'); assert.equal(a.known, true);
+  const b = E.nextPay(rec, '2026-12-16'); assert.equal(b.pay, '2027-04'); assert.ok(!b.known);
+  const kr = E.nextPay({ market: 'KR', divs: [['2025-09-30', 1], ['2025-12-31', 3], ['2026-09-30', 1]] }, '2026-12-14', '2026-09-30');
+  assert.equal(kr.record, '2026-12'); assert.equal(kr.payFrom, '2027-04');
+  const kq = E.nextPay({ market: 'KR', divs: [['2025-12-31', 3], ['2026-03-31', 1], ['2026-06-30', 1], ['2026-09-30', 1]] }, '2027-01-05', '2026-09-30');
+  assert.equal(kq.record, '2027-03'); assert.equal(kq.payFrom, '2027-04'); assert.equal(kq.payTo, '2027-05');
+});
+t('최근 배당 변화: 날짜로 1년씩 잘라 비교(지급 방식이 바뀌어도)', () => {
+  const m = E.markSpecials([['2023-12-31', 900], ['2024-12-31', 1000], ['2025-06-30', 200], ['2025-12-31', 1000]]);
+  const r = E.trend(m); near(r.ttmChange, 0.2); near(r.lastChange, 0);
+  assert.equal(E.trend(E.markSpecials([['2025-06-30', 1], ['2025-12-31', 1]])).ttmChange, null); // 그 전 1년 자료 없음
+});
+
+t('개인정보 검사: 키 값·메일은 막고 깃허브 noreply는 통과, 값은 이유에 안 나옴', () => {
+  const C = require('./check-secrets.cjs');
+  const sec = [{ name: 'ALPHAVANTAGE_API_KEY', value: 'FAKEAVKEY123456' }, { name: 'DART_API_KEY', value: '' }];
+  assert.deepEqual(C.scanText('const k = "FAKEAVKEY123456";', sec), ['ALPHAVANTAGE_API_KEY 값']);
+  assert.deepEqual(C.scanText('연락: someone' + '@' + 'gmail.com', sec), ['메일 주소 모양 1곳']);
+  assert.deepEqual(C.scanText('git config user.email "358262813+simplevx-ai' + '@users.noreply.github.com"', sec), []);
+  assert.deepEqual(C.scanText('평범한 글 @사장님 1@2', sec), []);
+  assert.ok(C.scanText('FAKEAVKEY123456', sec).every((w) => !w.includes('FAKEAVKEY')));
+});
+t('QR: 키 주소는 버전 5(37칸), 너무 긴 글은 거절', () => {
+  const QR = require('../js/qr.js');
+  assert.equal(QR.matrix('https://simplevx-ai.github.io/dividend-master/#avkey=ABCD1234EFGH5678').length, 37);
+  assert.equal(QR.matrix('HELLO').length, 21);
+  assert.throws(() => QR.matrix('x'.repeat(300)));
+  assert.ok(QR.svg('HELLO').startsWith('<svg'));
+});
+
 if (fs.existsSync(samsungFile)) {
   const rec = JSON.parse(fs.readFileSync(samsungFile, 'utf8'));
   const s = E.summary(rec);

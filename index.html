@@ -23,70 +23,87 @@
   <input id="q" type="search" placeholder="이름·종목코드 또는 미국 티커 (예: 삼성전자, KT&G, PEP)" autocomplete="off">
   <div id="results" class="results" role="listbox"></div>
   <div id="quick" class="quick"></div>
-  <p class="legend-tags"><span class="tag real">실제</span> 자료에서 받은 값 · <span class="tag calc">계산</span> 실제 자료로 계산한 값 · <span class="tag assume">가정</span> 사장님이 정하는 숫자 · <span class="tag input">입력</span> 직접 넣은 값</p>
+  <p class="legend-tags"><span class="tag real">실제</span> 자료에서 받은 값 · <span class="tag calc">계산</span> 실제 자료로 계산한 값 · <span class="tag assume">가정</span> 사장님이 정하는 숫자 · <span class="tag input">입력</span> 직접 넣은 값 · <span class="tag est">추정</span> 과거로 앞을 어림한 값</p>
 </section>
 
 <nav class="tabs" role="tablist">
-  <button class="tab on" data-tab="stock" role="tab">종목·배당</button>
-  <button class="tab" data-tab="calc" role="tab">계산기</button>
-  <button class="tab" data-tab="sim" role="tab">복리 시뮬레이션</button>
+  <button class="tab on" data-tab="now" role="tab">한눈에·계산</button>
+  <button class="tab" data-tab="hist" role="tab">배당 기록</button>
+  <button class="tab" data-tab="sim" role="tab">장기 복리</button>
   <button class="tab" data-tab="info" role="tab">앱 정보</button>
 </nav>
 
+<div id="toast" class="toast" role="status" hidden></div>
 <main>
-  <!-- 종목·배당 이력 -->
-  <section id="tab-stock" class="pane on">
-    <div id="priceBox" class="card">
+  <!-- 한눈에·계산 -->
+  <section id="tab-now" class="pane on">
+    <div id="manualBox" class="card" hidden>
+      <h3>직접 입력 종목</h3>
       <div class="grid2">
-        <label id="mNameWrap" hidden>종목 이름 <span class="tag input">입력</span><input id="mName" type="text" value="직접 입력 종목"></label>
-        <label id="mCurWrap" hidden>통화<select id="mCur"><option value="KRW">원(국내)</option><option value="USD">달러(미국)</option></select></label>
-        <label>계산에 쓸 1주 가격 <span id="pxTag" class="tag calc">계산</span><input id="px" type="text" inputmode="decimal" placeholder="지금 주가를 넣어 주세요"><small id="pxHint" class="hint"></small></label>
-        <label id="mDpsWrap" hidden>1주당 1년 배당 <span class="tag input">입력</span><input id="mDps" type="text" inputmode="decimal" placeholder="예: 1500 또는 2.6"></label>
-        <label id="mFreqWrap" hidden>1년 지급 횟수<select id="mFreq"><option value="1">1번</option><option value="2">2번</option><option value="4" selected>4번(분기)</option><option value="12">12번(매달)</option></select></label>
+        <label>종목 이름 <span class="tag input">입력</span><input id="mName" type="text" value="직접 입력 종목"></label>
+        <label>통화<select id="mCur"><option value="KRW">원(국내)</option><option value="USD">달러(미국)</option></select></label>
+        <label>1주당 1년 배당 <span class="tag input">입력</span><input id="mDps" type="text" inputmode="decimal" placeholder="예: 1500 또는 2.6"></label>
+        <label>1년 지급 횟수<select id="mFreq"><option value="1">1번</option><option value="2">2번</option><option value="4" selected>4번(분기)</option><option value="12">12번(매달)</option></select></label>
       </div>
     </div>
-    <div id="stockCard" class="card"><p class="muted">종목을 고르면 공시된 배당 이력이 나옵니다.</p></div>
+    <div id="sumCard" class="card">
+      <div id="sumHead" class="head"><p class="muted">종목을 고르면 지금 가격과 배당이 한 장으로 나옵니다.</p></div>
+      <div class="pricebox">
+        <div id="pxShow" class="pxshow"></div>
+        <label class="pxin">가격 직접 넣기 <span class="tag input">입력</span><input id="px" type="text" inputmode="decimal" placeholder="증권사 앱에서 본 지금 가격"></label>
+      </div>
+      <p id="pxHelp" class="hint pxhelp"></p>
+      <div id="sumKpis" class="kpis"></div>
+      <p id="sumSrc" class="src small"></p>
+    </div>
+
+    <div id="buyCard" class="card">
+      <h3>내가 살 가격으로 계산</h3>
+      <div class="grid2">
+        <label>내가 살 1주 가격 <span id="bPxTag" class="tag input">입력</span><input id="bPx" type="text" inputmode="decimal" placeholder="과거·미래 아무 가격"><small id="bPxHint" class="hint"></small></label>
+        <label>계산 기준<select id="bMode"><option value="amount">투자 금액(원)으로</option><option value="shares">주식 수로</option></select></label>
+        <label><span id="bInLbl">투자 금액(원)</span> <span class="tag assume">가정</span><input id="bIn" type="text" inputmode="decimal" value="10,000,000"></label>
+        <label>1주 1년 배당 <span id="bDpsTag" class="tag real">실제</span><select id="bDps"></select></label>
+        <label>배당 세금(%) <span class="tag assume">가정</span><input id="bTax" type="number" step="0.1" min="0" max="60"></label>
+        <label class="chk"><input id="bFrac" type="checkbox"> 소수점 주식 허용</label>
+      </div>
+      <div id="buyOut" class="out"></div>
+      <h3 class="sub">거꾸로 계산</h3>
+      <div class="grid2">
+        <label>한 달에 받고 싶은 배당(세후, 원) <span class="tag assume">가정</span><input id="gMonthly" type="text" inputmode="numeric" value="1,000,000"></label>
+        <label>원하는 배당률(세전, %) <span class="tag assume">가정</span><input id="gYield" type="number" step="0.1" min="0.1" value="5"></label>
+      </div>
+      <div id="goalOut" class="out"></div>
+    </div>
+
+    <div id="futCard" class="card">
+      <h3>5·10년 뒤 내 매수가 배당률 <span class="tag est">추정</span></h3>
+      <div class="grid2"><label>내가 정한 배당 성장률(%, 비우면 안 씀) <span class="tag assume">가정</span><input id="fG" type="number" step="0.1" placeholder="예: 3"></label></div>
+      <div id="futOut" class="out"></div>
+    </div>
+  </section>
+
+  <!-- 배당 기록 -->
+  <section id="tab-hist" class="pane">
+    <div id="histCard" class="card"><p class="muted">종목을 고르면 배당 기록이 나옵니다.</p></div>
     <div class="card">
       <h3>연도별 주당 배당 <span class="tag real">실제</span></h3>
       <div id="divBars"></div>
     </div>
-    <div id="dartCard" class="card" hidden></div>
     <div class="card">
       <h3>최근 배당 <span class="tag real">실제</span></h3>
       <div id="divTable" class="tablewrap"></div>
     </div>
-  </section>
-
-  <!-- 배당금 계산기 -->
-  <section id="tab-calc" class="pane">
-    <div class="card">
-      <h3>배당금 계산기</h3>
-      <div class="grid2">
-        <label>계산 기준
-          <select id="cMode"><option value="amount">투자금(원)으로</option><option value="shares">주식 수로</option></select>
-        </label>
-        <label><span id="cInLbl">투자금(원)</span> <span class="tag assume">가정</span>
-          <input id="cIn" type="text" inputmode="decimal" value="100,000,000">
-        </label>
-        <label>1주당 1년 배당 <span id="cDpsTag" class="tag real">실제</span>
-          <select id="cDpsSel"></select>
-        </label>
-        <label>배당 세금(%) <span class="tag assume">가정</span>
-          <input id="cTax" type="number" step="0.1" min="0" max="60">
-        </label>
-        <label class="chk"><input id="cFrac" type="checkbox"> 소수점 주식 허용 <span class="tag assume">가정</span></label>
-      </div>
-      <div id="calcOut" class="out"></div>
-    </div>
+    <div id="dartCard" class="card" hidden></div>
   </section>
 
   <!-- 복리 시뮬레이션 -->
   <section id="tab-sim" class="pane">
     <div class="card">
       <h3>장기 복리 시뮬레이션</h3>
-      <p class="muted small">시작 주가·배당은 <span class="tag real">실제</span> 자료, 앞으로의 변화는 모두 <span class="tag assume">가정</span>입니다.</p>
+      <p class="muted small">시작 주가는 "내가 살 1주 가격", 시작 배당은 <span class="tag real">실제</span> 자료, 앞으로의 변화는 모두 <span class="tag assume">가정</span>입니다.</p>
       <div class="grid2">
-        <label>투자금(원) <span class="tag assume">가정</span><input id="sAmt" type="text" inputmode="numeric" value="100,000,000"></label>
+        <label>투자금(원) <span class="tag assume">가정</span><input id="sAmt" type="text" inputmode="numeric" value="10,000,000"></label>
         <label>기간(년) <span class="tag assume">가정</span><input id="sYears" type="number" min="1" max="40" value="20"></label>
         <label>시작 배당(1주·1년) <span id="sDpsTag" class="tag real">실제</span><select id="sDpsSel"></select></label>
         <label>주가 연 변화율(%) <span class="tag assume">가정</span><input id="sPg" type="number" step="0.1" value="3"><small id="sPgHint" class="hint"></small></label>
@@ -128,7 +145,9 @@
         <li>국내 주식: 금융감독원 OpenDART 1분기·반기·3분기·사업보고서의 "배당에 관한 사항"(누적 주당배당금·시가배당률)과 연결 재무제표. 분기 배당은 누적 값의 차이로 계산합니다.</li>
         <li>국내 기준 주가: DART 누적 주당배당금 ÷ 시가배당률로 거꾸로 계산한 값입니다. 시가배당률이 소수 둘째 자리까지라 몇 % 어긋날 수 있으니, 지금 주가를 직접 넣으면 더 정확합니다.</li>
         <li>환율: FRED DEXKOUS(미국 연준 H.10 원/달러).</li>
-        <li>미국 주식·ETF: 아래에 본인 알파밴티지 무료 키를 넣으면 이 브라우저에서만 배당 이력·주가를 받아 옵니다(키와 자료는 이 기기에만 저장). 키가 없으면 "직접 입력"으로 계산합니다.</li>
+        <li>미국 주식·ETF: 아래에 본인 알파밴티지 무료 키를 넣으면 이 브라우저에서만 지금 가격(마지막 거래가)과 목록에 없는 종목의 배당 이력을 받아 옵니다(키와 자료는 이 기기에만 저장). 키가 없으면 가격을 직접 넣어 계산합니다.</li>
+        <li>다음 지급 달: 코카콜라·리얼티인컴·엑슨모빌·존슨앤드존슨은 회사 IR 지급 기록으로, 국내는 기준 달 뒤 보통 1~2달(결산 배당은 다음 해 4월쯤)로 어림한 추정입니다. 정확한 날짜는 회사 공시로 확인하세요.</li>
+        <li>앞으로 추정: 기본 = 과거 5년(없으면 10년) 배당 성장률이 그대로 이어질 때, 보수 = 5·10년 중 낮은 성장률의 절반(0 아래면 그대로). -20%~15% 밖은 잘라 씁니다. 배당은 줄거나 끊길 수 있습니다.</li>
         <li>야후·네이버 자료는 약관(개인용·재배포 금지) 때문에 v0.3.0부터 쓰지 않습니다. 공개 앱에 넣어도 되는 무료 주가 출처는 찾지 못해 주가는 넣지 않았습니다.</li>
         <li>자료 받은 때: <b id="builtAt">-</b></li>
         <li>DART 자료는 미리 받아 앱과 같이 둡니다(평일 자동 갱신).</li>
@@ -141,12 +160,30 @@
       <p class="small">무료 키 받기: <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co/support/#api-key</a> (하루 25번까지 무료, 종목 하나에 3번 씀)</p>
       <div class="grid2"><label>키 <span class="tag input">입력</span><input id="avKey" type="password" autocomplete="off" placeholder="여기에 본인 키를 붙여 넣기"></label></div>
       <p class="muted small" id="avState"></p>
+      <div id="avQrBox" hidden>
+        <button id="avQrBtn" class="btn">📱 폰으로 키 옮기기(QR 보이기)</button>
+        <div id="avQr" class="qrbox" hidden></div>
+      </div>
+      <h3 style="margin-top:16px">국내 종목 가격(선택) — 내 공공데이터포털 키</h3>
+      <p class="small">무료 키 받기: <a href="https://www.data.go.kr/data/15094808/openapi.do" target="_blank" rel="noopener">data.go.kr 금융위원회_주식시세정보</a> → 활용신청(보통 바로 승인, 쓸 수 있기까지 1~2시간 걸릴 수 있음). 마이페이지의 "일반 인증키(Decoding)"를 넣으세요.</p>
+      <p class="muted small">전 영업일 종가입니다(그다음 영업일 오후 1시 뒤 갱신, 실시간 아님). 공공누리 4유형이라 이 기기에서 내가 보는 데만 씁니다. 키와 가격은 이 기기에만 저장됩니다.</p>
+      <div class="grid2"><label>키 <span class="tag input">입력</span><input id="krKey" type="password" autocomplete="off" placeholder="여기에 본인 키를 붙여 넣기"></label></div>
+      <p class="muted small" id="krState"></p>
+      <h3 style="margin-top:16px">v0.5.0에서 바뀐 점</h3>
+      <ul class="info">
+        <li>예전: "1주 가격" 칸에 몇 달 전 DART 역산 가격이 지금 가격처럼 보였고, 미국은 비어 있었습니다. → 지금: 가격마다 출처·날짜를 붙이고, 역산 가격은 "참고 가격"으로 따로 표시합니다. 본인 키로 지금 가격(미국 알파밴티지, 국내 공공데이터포털 전 영업일 종가)을 받을 수 있습니다.</li>
+        <li>예전: 종목을 고른 뒤 계산기 탭으로 옮겨 가야 했습니다. → 지금: 검색 바로 아래 한 화면에 요약·내가 살 가격 계산·앞으로 추정이 같이 있습니다.</li>
+        <li>예전: 지금 가격 말고 다른 매수가(과거에 산 값, 앞으로 살 값)로 계산할 수 없었습니다. → 지금: "내가 살 1주 가격" 칸이 따로 있습니다.</li>
+        <li>새로: 세후 배당, 배당만으로 원금 회수 햇수, 원하는 월 배당에 필요한 주식 수·금액, 원하는 배당률이 되는 매수가, 5·10년 뒤 내 매수가 배당률(보수·기본 추정), 다음 지급 달, 최근 배당 늘었나/줄었나.</li>
+        <li>성장률·주가 변화율·특별 배당 같은 공부용 숫자는 "배당 기록" 탭으로 옮겨 첫 화면을 가볍게 했습니다.</li>
+      </ul>
       <div id="upd"></div>
     </div>
   </section>
 </main>
 
 <script src="js/engine.js"></script>
+<script src="js/qr.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/app.js"></script>
 </body>

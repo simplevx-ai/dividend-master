@@ -1,0 +1,4 @@
+#!/bin/sh
+# 커밋 전에 메일 주소·키가 들어갔는지 검사한다(값은 찍지 않음).
+# 켜기(저장소마다 한 번): git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/tools/check-secrets.cjs"

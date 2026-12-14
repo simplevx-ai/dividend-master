@@ -194,5 +194,141 @@
     });
   };
 
+
+  // ---------- v0.5.0: 한눈에 보기·내가 살 가격 ----------
+  const ymAdd = (y, m, k) => { const t = y * 12 + (m - 1) + k; return [Math.floor(t / 12), (t % 12) + 1]; };
+  const ymStr = (y, m) => y + '-' + String(m).padStart(2, '0');
+
+  const DAY = 864e5, YEAR = 365.25 * DAY, EDGE = 20 * DAY; // EDGE: 52·53주 회계 분기처럼 날짜가 조금씩 밀리는 것을 받아 주는 여유
+  /** 최근 배당 변화(정기 배당만, 날짜로 자름): 마지막 배당일까지 1년 합계 vs 그 전 1년,
+   *  마지막 배당 vs 1년 전 같은 때(±45일) 배당. 그 전 1년을 다 덮을 자료가 없으면 null */
+  E.trend = function (marked) {
+    const reg = marked.filter((d) => !d.special), end = reg.length ? toDate(reg[reg.length - 1].date).getTime() : 0;
+    const sumIn = (a, b) => reg.filter((d) => { const t = toDate(d.date).getTime(); return t > a && t <= b; }).reduce((x, d) => x + d.amount, 0);
+    const last = reg[reg.length - 1] || null;
+    if (!last) return { ttmChange: null, lastChange: null, last: null, ago: null };
+    const covered = toDate(reg[0].date).getTime() <= end - 2 * YEAR + EDGE + 120 * DAY;
+    const now = sumIn(end - YEAR + EDGE, end), prev = covered ? sumIn(end - 2 * YEAR + EDGE, end - YEAR + EDGE) : 0;
+    const want = toDate(last.date).getTime() - YEAR;
+    const ago = reg.slice(0, -1).filter((d) => Math.abs(toDate(d.date).getTime() - want) <= 45 * DAY)
+      .sort((x, y) => Math.abs(toDate(x.date).getTime() - want) - Math.abs(toDate(y.date).getTime() - want))[0] || null;
+    return { ttmChange: prev > 0 ? now / prev - 1 : null, lastChange: ago && ago.amount > 0 ? last.amount / ago.amount - 1 : null, last, ago, now, prev };
+  };
+
+  /** 다음 지급 달 추정. today·asOf: 'YYYY-MM-DD'
+   *  - 회사 IR 지급 기록(rec.pay): 이미 발표된 지급일이 있으면 그 날, 없으면 지급 달 순서대로 다음 달 → kind 'ir'
+   *  - 그 밖: 자료 기준일 앞 1년에 배당 기준이 있던 달 순서대로 다음 기준 달.
+   *    국내(DART)는 지급을 결산(12월)이면 다음 해 4월쯤, 나머지는 기준 뒤 1~2달로 어림 → kind 'kr'
+   *    미국 SEC는 다음 회계 분기 끝 달만 → kind 'us' (지급일은 회사 공시로 확인) */
+  E.nextPay = function (rec, today, asOf) {
+    const ty = +today.slice(0, 4), tm = +today.slice(5, 7);
+    const after = (y, m) => y > ty || (y === ty && m >= tm);
+    const cycle = (months, from) => {
+      let y = +from.slice(0, 4), m = +from.slice(5, 7);
+      for (let i = 0; i < 40; i++) {
+        const nx = months.find((x) => x > m); if (nx) m = nx; else { y += 1; m = months[0]; }
+        if (after(y, m)) return [y, m];
+      }
+      return null;
+    };
+    if (rec.pay && rec.pay.months && rec.pay.months.length) {
+      const known = (rec.pay.recent || []).find((d) => d >= today); // 회사가 이미 발표한 지급일
+      if (known) return { kind: 'ir', pay: known.slice(0, 7), payDay: rec.pay.approx ? null : known, known: true, months: rec.pay.months, approx: rec.pay.approx };
+      const c = cycle(rec.pay.months, rec.pay.last);
+      return c && { kind: 'ir', pay: ymStr(c[0], c[1]), months: rec.pay.months, approx: rec.pay.approx };
+    }
+    const divs = rec.divs || []; if (!divs.length) return null;
+    const end = toDate(asOf || divs[divs.length - 1][0]).getTime();
+    const months = [...new Set(divs.filter((d) => toDate(d[0]).getTime() > end - YEAR + EDGE && toDate(d[0]).getTime() <= end).map((d) => +d[0].slice(5, 7)))].sort((a, b) => a - b);
+    if (!months.length) return null;
+    const c = cycle(months, divs[divs.length - 1][0]); if (!c) return null;
+    const [y, m] = c;
+    if (rec.market === 'KR') {
+      const [py, pm] = m === 12 ? [y + 1, 4] : ymAdd(y, m, 1);
+      const [qy, qm] = m === 12 ? [y + 1, 4] : ymAdd(y, m, 2);
+      return { kind: 'kr', record: ymStr(y, m), payFrom: ymStr(py, pm), payTo: ymStr(qy, qm), months };
+    }
+    return { kind: 'us', record: ymStr(y, m), months };
+  };
+
+  /** 5·10년 성장률이 없을 때(자료가 짧은 종목) 쓸 짧은 기간 성장률: 3년, 안 되면 2년.
+   *  시작·끝 해 모두 지급 횟수가 freq 이상인(다 찬) 해일 때만 */
+  E.divCagrShort = function (annual, lastYear, freq) {
+    for (const n of [3, 2]) {
+      const a = annual.find((r) => r.year === lastYear - n), b = annual.find((r) => r.year === lastYear);
+      if (a && b && a.count >= freq && b.count >= freq) { const g = E.cagr(a.regular, b.regular, n); if (g != null) return { g, n }; }
+    }
+    return null;
+  };
+
+  /** 공공데이터포털 주식시세 응답에서 그 종목의 가장 최근 종가 → {price, date:'YYYY-MM-DD'} 또는 null */
+  E.krPick = function (j, code) {
+    const body = j && j.response && j.response.body, it = body && body.items && body.items.item;
+    const arr = Array.isArray(it) ? it : it ? [it] : [];
+    const rows = arr.filter((x) => String(x.srtnCd || '').replace(/^A/, '') === code && +x.clpr > 0 && /^\d{8}$/.test(String(x.basDt)));
+    if (!rows.length) return null;
+    const r = rows.sort((a, b) => (String(a.basDt) < String(b.basDt) ? 1 : -1))[0], d = String(r.basDt);
+    return { price: +r.clpr, date: d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) };
+  };
+
+  /** 원금 회수 햇수: 투자금 ÷ 해마다 받는 세후 배당(성장률 g). 100년 넘으면 null */
+  E.paybackYears = function (invested, netYear, g) {
+    if (!(invested > 0) || !(netYear > 0)) return null;
+    g = g || 0; let cum = 0;
+    for (let k = 1; k <= 100; k++) {
+      const y = netYear * Math.pow(1 + g, k - 1);
+      if (cum + y >= invested) return k - 1 + (invested - cum) / y;
+      cum += y;
+    }
+    return null;
+  };
+
+  /** 내가 살 가격 계산
+   * p: { price(내 매수가, 종목 통화), dps(1주 1년 배당, 종목 통화), fx(원/통화, 원화면 1), taxRate, freq,
+   *      shares 또는 amount(원), fractional }
+   */
+  E.buy = function (p) {
+    const fx = p.fx > 0 ? p.fx : 1;
+    let shares = p.shares;
+    if (!(shares > 0)) shares = p.price > 0 ? (p.fractional ? (p.amount / fx) / p.price : Math.floor((p.amount / fx) / p.price + 1e-9)) : 0;
+    const invested = shares * p.price * fx, grossYear = shares * p.dps * fx, netYear = grossYear * (1 - p.taxRate);
+    return {
+      shares, invested, grossYear, netYear, tax: grossYear - netYear,
+      monthly: netYear / 12, perPay: p.freq > 0 ? netYear / p.freq : null,
+      yieldGross: p.price > 0 ? p.dps / p.price : null, yieldNet: p.price > 0 ? p.dps * (1 - p.taxRate) / p.price : null,
+      overFinancialIncome: grossYear > 20000000,
+    };
+  };
+
+  /** 원하는 한 달 세후 배당(원)을 받으려면 몇 주·얼마 */
+  E.needFor = function (monthlyNet, p) {
+    const fx = p.fx > 0 ? p.fx : 1, perShare = p.dps * fx * (1 - p.taxRate);
+    if (!(monthlyNet > 0) || !(perShare > 0) || !(p.price > 0)) return null;
+    let shares = monthlyNet * 12 / perShare;
+    if (!p.fractional) shares = Math.ceil(shares - 1e-9);
+    return { shares, amount: shares * p.price * fx };
+  };
+
+  /** 배당률 y(0.05=5%)를 원하면 1주 얼마 이하에 사야 하나(세전 배당 기준) */
+  E.maxPriceFor = (y, dps) => (y > 0 && dps > 0 ? dps / y : null);
+
+  /** 미래 추정 성장률: 기본 = 과거 5년(없으면 10년, 둘 다 없으면 short={g,n} 짧은 기간) 배당 성장률, 보수 = 5·10년 중 낮은 값의 절반(0 이하면 그대로).
+   *  너무 큰 값은 -20%~15%로 자름(capped=true) */
+  E.growthCases = function (g5, g10, short) {
+    const have = [g5, g10].filter((g) => g != null && isFinite(g));
+    if (!have.length) {
+      if (!short) return null;
+      const c = Math.max(-0.2, Math.min(0.15, short.g));
+      return { basic: c, conservative: c > 0 ? c / 2 : c, capped: c !== short.g, from: short.n };
+    }
+    const clip = (g) => Math.max(-0.2, Math.min(0.15, g));
+    const basicRaw = g5 != null && isFinite(g5) ? g5 : g10, low = Math.min(...have);
+    const basic = clip(basicRaw), conservative = clip(low > 0 ? low / 2 : low);
+    return { basic, conservative, capped: basic !== basicRaw, from: g5 != null && isFinite(g5) ? 5 : 10 };
+  };
+
+  /** n년 뒤 내 매수가 배당률(추정): 지금 배당이 해마다 g씩 바뀐다고 볼 때 */
+  E.futureYoc = (dps, price, g, n) => (price > 0 && dps > 0 ? dps * Math.pow(1 + g, n) / price : null);
+
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.Engine = E;
 })(typeof self !== 'undefined' ? self : this);
