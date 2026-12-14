@@ -229,7 +229,7 @@ if (ONLY) {
   list = order.map((s) => index.find((x) => x.sym === s) || old.find((x) => x.sym === s)).filter(Boolean);
 } else {
   // 목록에 없는 옛 파일(야후 자료) 지우기
-  const keep = new Set(list.map((x) => x.sym.replace(/[^A-Za-z0-9.]/g, '_') + '.json').concat('index.json'));
+  const keep = new Set(list.map((x) => x.sym.replace(/[^A-Za-z0-9.]/g, '_') + '.json').concat('index.json', 'rank.json')); // rank.json = 배당률 순위(build-rank.mjs)
   for (const f of readdirSync(OUT)) if (f.endsWith('.json') && !keep.has(f)) { unlinkSync(join(OUT, f)); console.log('옛 파일 지움', f); }
 }
 writeFileSync(join(OUT, 'index.json'), JSON.stringify({ builtAt, fx, list }, null, 1));
