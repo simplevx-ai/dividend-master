@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.7.2';
+  const APP_VERSION = '0.7.3';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -415,7 +415,7 @@
         <div><small>한 달 평균(세후)</small><b>${won(b.monthly)}</b><em>${b.perPay != null ? `1번 받을 때 ${won(b.perPay)} · 1년 ${p.freq}번` : ''}</em></div>
         <div><small>배당만으로 원금 회수</small><b>${pb0 == null ? '100년 넘음' : '약 ' + pb0.toFixed(1) + '년'}</b><em>배당 그대로일 때(세후)${pbG != null ? ` · 과거 성장률(${pct(cases.basic)})이 이어지면 약 ${pbG.toFixed(1)}년 <span class="tag est">추정</span>` : ''}</em></div>
       </div>
-      ${b.overFinancialIncome ? '<p class="warn small">⚠ 1년 배당이 2천만 원을 넘어 금융소득종합과세 대상일 수 있습니다. 실제 세금은 더 클 수 있습니다.</p>' : ''}
+      ${b.overFinancialIncome ? '<p class="warn small">⚠ 1년 배당만으로 2천만 원을 넘어 금융소득종합과세 대상일 수 있습니다(예금·채권 이자까지 합쳐 계산). 실제 세금은 더 클 수 있습니다.</p>' : b.grossYear > 10000000 ? '<p class="muted small">ℹ 예금·채권 이자와 합친 금융소득이 1년 2천만 원을 넘으면 넘는 부분은 종합과세(다음 해 5월 신고)입니다. 이자도 함께 확인하세요.</p>' : ''}
       <p class="muted small">1주 ${money(p.price, cur)}, 1년 배당 ${money(p.dps, cur)}/주${kr ? '' : `, 환율 ${num(p.fx, 2)}원`}으로 계산. 매수 수수료·환율 변화는 넣지 않았습니다.</p>`;
     // 거꾸로 계산
     const want = parseNum($('gMonthly').value), need = E.needFor(want, p);
@@ -475,7 +475,7 @@
     const recent = s.marked.slice(-16).reverse();
     $('divTable').innerHTML = recent.length ? `<table><thead><tr><th>${dateWord}</th><th>1주 배당</th><th>직전 대비</th><th></th></tr></thead><tbody>${
       recent.map((d, i) => { const prev = recent[i + 1]; return `<tr><td>${d.date}</td><td>${money(d.amount, cur)}</td><td>${prev ? updown(d.amount, prev.amount) : '-'}</td><td>${d.special ? '<span class="tag special">특별</span>' : ''}</td></tr>`; }).join('')
-    }</tbody></table><p class="muted small">${{ period: 'DART 보고서의 누적 주당배당금 차이로 계산한 분기 배당입니다. 날짜는 보고 기간 끝(배당 기준일과 다를 수 있음).', fiscal: 'SEC 공시의 회계 분기 주당배당(선언 기준)입니다. 날짜는 회계 분기 끝입니다.' + (rec.payFreq === 12 ? ' 매달 주는 배당을 분기마다 합친 값입니다.' : ''), ex: '알파밴티지 배당락일 기준, 분할은 반영한 값입니다.' }[rec.divDateKind] || ''}</p>` : '<p class="muted small">데이터 없음</p>';
+    }</tbody></table><p class="${rec.divDateKind === 'ex' ? 'muted' : 'warn'} small">${rec.divDateKind === 'ex' ? '' : '⚠ 위 날짜는 배당락일이 아닙니다. 배당을 받으려면 회사 공시의 배당 기준일(배당락일 전날까지 보유)을 꼭 확인하세요. '}${{ period: 'DART 보고서의 누적 주당배당금 차이로 계산한 분기 배당입니다. 날짜는 보고 기간 끝(배당 기준일과 다를 수 있음).', fiscal: 'SEC 공시의 회계 분기 주당배당(선언 기준)입니다. 날짜는 회계 분기 끝입니다.' + (rec.payFreq === 12 ? ' 매달 주는 배당을 분기마다 합친 값입니다.' : ''), ex: '알파밴티지 배당락일 기준, 분할은 반영한 값입니다.' }[rec.divDateKind] || ''}</p>` : '<p class="muted small">데이터 없음</p>';
   }
 
   // ---------- DART 사업보고서 (국내 회사만) ----------
