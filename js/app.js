@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.7.3';
+  const APP_VERSION = '0.7.4';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
