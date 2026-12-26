@@ -1,7 +1,7 @@
 /* 배당 마스터 화면 */
 (function () {
   'use strict';
-  const APP_VERSION = '0.7.4';
+  const APP_VERSION = '0.7.5';
   const E = window.Engine;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -60,7 +60,7 @@
   const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const hhmm = (t) => (t ? new Date(t) : new Date()).toTimeString().slice(0, 5);
   const isKR = () => !!state.rec && state.rec.currency === 'KRW';
-  const fxRate = () => (isKR() ? 1 : state.index.fx ? state.index.fx.rate : 0);
+  const fxRate = () => (isKR() ? 1 : state.index && state.index.fx ? state.index.fx.rate : 0); // 종목 목록을 못 받았어도 직접 입력은 되게
   const pxText = (v) => (v ? (isKR() ? Math.round(v).toLocaleString('ko-KR') : String(v)) : '');
   const PXTAG = { dart: ['calc', '참고'], av: ['real', '실제'], krx: ['real', '실제'], toss: ['real', '실제'], naver: ['real', '실제'], yahoo: ['real', '실제'], rank: ['calc', '참고'], input: ['input', '입력'], none: ['input', '입력'] };
   const SRC = { toss: '토스 개인 통로', naver: '네이버', yahoo: '야후', krx: '공공데이터포털', av: '알파밴티지' };
@@ -89,8 +89,11 @@
   const buyPx = () => (state.buyPx > 0 ? state.buyPx : state.px);
 
   // ---------- 자료 받기 ----------
+  const whyFail = (e) => (e instanceof SyntaxError ? '받은 자료가 깨졌습니다' : e.message);
+  const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 저장 공간이 차도 화면은 그대로 */ } };
   async function loadIndex() {
     const r = await fetch('data/index.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('응답 ' + r.status);
     state.index = await r.json();
     $('builtAt').textContent = state.index.builtAt ? state.index.builtAt.slice(0, 16).replace('T', ' ') + ' (UTC)' : '-';
     $('quick').innerHTML = QUICK.map((s) => state.index.list.find((x) => x.sym === s)).filter(Boolean)
@@ -115,6 +118,7 @@
   }
   const recPrice = (r) => { if (r.price > 0) setPrice(r.price, r.priceKind === 'dart' || r.priceKind === 'rank' ? r.priceKind : 'av', r.priceDate); else setPrice(null, 'none'); };
   function show(rec) {
+    pickId++; // 아직 받는 중인 다른 종목 답은 버림
     state.rec = rec; state.buyPx = null; state.help = '';
     recPrice(rec);
     recompute();
@@ -153,9 +157,9 @@
     if (fails.length) state.help = '⚠ 지금 가격을 못 받았습니다. ' + (pxIsRef() ? '참고 가격을 보여 줍니다. ' : '') + '증권사 앱에서 본 가격을 "가격 직접 넣기" 칸에 넣어도 됩니다.';
     if (state.rec && state.rec.sym === code) renderNow();
   }
-  // 시간 제한(기본 5초) 붙인 JSON 받기
+  // 시간 제한(기본 9초) 붙인 JSON 받기. 시세 중계(Apps Script)는 보통 1.5~2초, 느린 폰 인터넷에서는 5초를 넘기도 함
   async function getJson(url, opt, ms) {
-    const c = new AbortController(), tm = setTimeout(() => c.abort(), ms || 5000);
+    const c = new AbortController(), tm = setTimeout(() => c.abort(), ms || 9000);
     try {
       const r = await fetch(url, Object.assign({ signal: c.signal }, opt || {}));
       if (!r.ok) throw new Error('응답 ' + r.status);
@@ -165,11 +169,23 @@
   }
   function renderAll() { renderNow(); renderBuy(); renderHist(); renderDart(); renderSim(); }
   function renderMoney() { recompute(); renderNow(); renderBuy(); renderSim(); }
+  let pickId = 0; // 늦게 온 답이 나중에 고른 종목을 덮지 않게
   async function pick(sym) {
-    const r = await fetch(fileOf(sym), { cache: 'no-cache' });
-    if (!r.ok) { $('sumHead').innerHTML = '<p>자료를 못 받았습니다(데이터 없음).</p>'; return false; }
-    localStorage.setItem('dm-last', sym);
-    show(await r.json());
+    const my = ++pickId, box = $('results');
+    const slow = setTimeout(() => { if (my === pickId) box.innerHTML = '<p class="muted small">종목 자료를 받는 중…</p>'; }, 400);
+    let rec;
+    try {
+      const r = await fetch(fileOf(sym), { cache: 'no-cache' });
+      if (!r.ok) throw new Error('응답 ' + r.status);
+      rec = await r.json();
+    } catch (e) {
+      if (my !== pickId) return true; // 그 사이 다른 종목을 고름
+      box.innerHTML = `<p class="warn small">⚠ ${esc(sym)} 자료를 못 받았습니다(${esc(whyFail(e))}).</p><button class="btn" data-sym="${esc(sym)}">다시 받기</button>`;
+      return false;
+    } finally { clearTimeout(slow); }
+    if (my !== pickId) return true;
+    keep('dm-last', sym);
+    show(rec);
     return true;
   }
   function pickManual() {
@@ -214,7 +230,7 @@
   const avKey = () => (localStorage.getItem(AV_KEY) || '').trim();
   async function av(fn, sym) {
     const u = `https://www.alphavantage.co/query?function=${fn}&symbol=${encodeURIComponent(sym)}&apikey=${encodeURIComponent(avKey())}`;
-    const j = await (await fetch(u)).json();
+    const j = await getJson(u, null, 20000);
     if (j['Error Message']) throw new Error('없는 티커이거나 지원하지 않는 종목입니다.');
     if (j.Note || j.Information) throw new Error('알파밴티지 무료 사용량(하루 25번)을 다 썼거나 키가 맞지 않습니다.');
     return j;
@@ -223,6 +239,7 @@
     sym = sym.toUpperCase();
     const ck = 'dm-av-' + sym, cached = JSON.parse(localStorage.getItem(ck) || 'null');
     if (cached && Date.now() - cached.t < 12 * 3600e3) { show(cached.rec); return; }
+    const my = ++pickId;
     $('results').innerHTML = `<p class="muted small">${esc(sym)} 불러오는 중… (알파밴티지 3번 사용)</p>`;
     try {
       const pause = () => new Promise((r) => setTimeout(r, 1500)); // 너무 빨리 연달아 부르면 막힘
@@ -238,9 +255,9 @@
       const lastDay = (mo['Meta Data'] || {})['3. Last Refreshed'] || Object.keys(ser).sort().pop();
       const rec = { sym, name: sym, kind: 'us', market: 'US', currency: 'USD', exchange: '미국', asOf: lastDay, price: months[months.length - 1][1], priceDate: lastDay, priceKind: 'av',
         months, divs, divDateKind: 'ex', splits: splits.map(([d, k]) => [d, k + ':1']), source: 'Alpha Vantage(본인 키, 이 브라우저에서만 받음)', warn: [] };
-      localStorage.setItem(ck, JSON.stringify({ t: Date.now(), rec }));
-      show(rec);
-    } catch (e) { $('results').innerHTML = `<p class="warn small">⚠ ${esc(e.message)}</p>`; }
+      keep(ck, JSON.stringify({ t: Date.now(), rec }));
+      if (my === pickId) show(rec);
+    } catch (e) { if (my === pickId) $('results').innerHTML = `<p class="warn small">⚠ ${esc(e.message)}</p>`; }
   }
   // 지금 가격(마지막 거래가). 같은 종목은 1시간 동안 저장본을 씀(하루 25번 아끼기)
   async function avGet(sym) {
@@ -250,7 +267,7 @@
       const g = (await av('GLOBAL_QUOTE', sym))['Global Quote'] || {};
       if (!(+g['05. price'] > 0)) throw new Error('이 종목 가격 없음');
       q = { t: Date.now(), p: +g['05. price'], d: g['07. latest trading day'] };
-      localStorage.setItem(ck, JSON.stringify(q));
+      keep(ck, JSON.stringify(q));
     }
     return { p: q.p, d: q.d, got: q.t };
   }
@@ -310,7 +327,7 @@
         const p = E.krPick(j, code);
         if (!p) throw new Error('공공데이터포털에 이 종목 최근 종가가 없습니다.');
         q = { t: Date.now(), p: p.price, d: p.date };
-        localStorage.setItem(ck, JSON.stringify(q));
+        keep(ck, JSON.stringify(q));
       }
       return { p: q.p, d: q.d, got: q.t };
     }
@@ -381,7 +398,7 @@
       k.push(`<div><small>최근 배당 <span class="tag calc">계산</span></small><b>${word} ${tr.ttmChange == null || Math.abs(tr.ttmChange) < 0.005 ? '' : chg(tr.ttmChange)}</b><em>${tr.last ? tr.last.date + '까지 ' : ''}1년 합계를 그 전 1년과 비교${tr.lastChange == null ? '' : ` · 마지막 배당은 1년 전 같은 때보다 ${chg(tr.lastChange)}`}</em></div>`);
     }
     $('sumKpis').innerHTML = k.join('');
-    $('sumSrc').innerHTML = rec.manual ? '' : `배당 출처: ${esc(rec.source)} · 자료 기준 ${s.asOf}${!kr && state.index.fx ? ` · 환율 ${num(state.index.fx.rate, 2)}원(${state.index.fx.date}, FRED)` : ''}`;
+    $('sumSrc').innerHTML = rec.manual ? '' : `배당 출처: ${esc(rec.source)} · 자료 기준 ${s.asOf}${!kr && state.index && state.index.fx ? ` · 환율 ${num(state.index.fx.rate, 2)}원(${state.index.fx.date}, FRED)` : ''}`;
   }
 
   // ---------- 내가 살 가격 ----------
@@ -515,7 +532,7 @@
     $('sFee').value = kr ? 0.015 : 0.25;
     $('bFrac').checked = $('sFrac').checked = !kr;
     $('sFxWrap').style.display = kr ? 'none' : '';
-    if (!kr && state.index.fx) $('sFx').value = state.index.fx.rate.toFixed(2);
+    if (!kr && state.index && state.index.fx) $('sFx').value = state.index.fx.rate.toFixed(2);
     const dg = s.divCagr5;
     $('sDg').value = dg == null ? 3 : Math.max(0, Math.min(10, dg * 100)).toFixed(1);
     $('sDgHint').innerHTML = dg == null ? '과거 자료 없음 — 기본 3%는 가정' : `과거 5년 ${pct(s.divCagr5)} · 10년 ${pct(s.divCagr10)} <span class="tag calc">계산</span>${dg > 0.1 || dg < 0 ? ' (0~10%로 잘라 넣음)' : ''}`;
@@ -523,7 +540,7 @@
     $('sPgHint').innerHTML = s.priceCagr5 == null && s.priceCagr10 == null ? '과거 자료 없음 — 기본 3%는 가정' : `과거 5년 ${pct(s.priceCagr5)} · 10년 ${pct(s.priceCagr10)} <span class="tag calc">계산</span> — 기본 3%는 가정`;
   }
 
-  const fxNow = () => (isKR() ? 1 : parseNum($('sFx').value) || (state.index.fx && state.index.fx.rate) || 0);
+  const fxNow = () => (isKR() ? 1 : parseNum($('sFx').value) || (state.index && state.index.fx && state.index.fx.rate) || 0);
 
   // ---------- 장기 복리 ----------
   function simParams() {
@@ -575,7 +592,7 @@
   function loadRank() {
     if (rank.doc || rank.busy) return rank.busy;
     rank.busy = fetch('data/rank.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('응답 ' + r.status); return r.json(); })
-      .then((d) => { rank.doc = d; rank.err = ''; }).catch((e) => { rank.err = '순위 자료를 못 받았습니다(데이터 없음). ' + e.message; })
+      .then((d) => { rank.doc = d; rank.err = ''; }).catch((e) => { rank.err = '순위 자료를 못 받았습니다(' + whyFail(e) + ').'; })
       .finally(() => { rank.busy = null; renderRank(); });
     return rank.busy;
   }
@@ -595,7 +612,7 @@
   }
   function renderRank() {
     const d = rank.doc;
-    $('rankAt').innerHTML = rank.err ? `<span class="warn">${esc(rank.err)}</span>`
+    $('rankAt').innerHTML = rank.err ? `<span class="warn">${esc(rank.err)}</span> <button class="linkbtn" data-rankre>다시 받기</button>`
       : !d ? '순위 자료를 받는 중…'
         : `만든 시각 ${rankTime(d.builtAt)} · 출처 ${esc(d.src)} · 평일 자동 갱신(실시간 아님)${d.krOld || d.usOld || d.etfOld ? ' · <span class="warn">일부는 지난 자료</span>' : ''}`;
     document.querySelectorAll('[data-rmk]').forEach((b) => b.classList.toggle('on', b.dataset.rmk === rank.mk));
@@ -635,7 +652,7 @@
     const [mk, code] = key.split(':'), r = rank.doc && (rank.doc[mk] || []).find((x) => x.c === code);
     if (!r) return;
     goTab('now');
-    if (state.index.list.some((x) => x.sym === code) && await pick(code)) return; // 10년 자료가 있는 종목
+    if (state.index && state.index.list.some((x) => x.sym === code) && await pick(code)) return; // 10년 자료가 있는 종목
     const cur = MK[mk][1];
     $('mName').value = r.n; $('mCur').value = cur; $('mDps').value = r.dps != null ? String(r.dps) : '';
     const f = [1, 2, 3, 4, 12].includes(r.freq) ? r.freq : cur === 'USD' ? 4 : 1;
@@ -657,6 +674,7 @@
   document.addEventListener('click', (e) => {
     const m = e.target.closest('[data-manual]'); if (m) { pickManual(); return; }
     const rm = e.target.closest('[data-rmk]'); if (rm) { rank.mk = rm.dataset.rmk; renderRank(); return; }
+    if (e.target.closest('[data-rankre]')) { rank.err = ''; loadRank(); renderRank(); return; }
     const rr = e.target.closest('[data-rank]'); if (rr) { openRank(rr.dataset.rank); return; }
     const a = e.target.closest('[data-av]'); if (a) { avLoad(a.dataset.av); return; }
     const b = e.target.closest('[data-sym]'); if (b) { pick(b.dataset.sym); return; }
@@ -690,7 +708,7 @@
   ['bMode', 'bIn', 'bDps', 'bTax', 'bFrac', 'gMonthly', 'gYield', 'fG'].forEach((id) => $(id).addEventListener('input', () => { if (!state.rec) return; if (id === 'bTax') renderNow(); renderBuy(); }));
   ['sAmt', 'sYears', 'sDpsSel', 'sPg', 'sDg', 'sTax', 'sFee', 'sFx', 'sFrac', 'cOn', 'cYear', 'cPct', 'cCut', 'cRec'].forEach((id) => $(id).addEventListener('input', renderSim));
   ['bIn', 'sAmt', 'gMonthly'].forEach((id) => $(id).addEventListener('blur', () => { const v = parseNum($(id).value); if (v) $(id).value = v.toLocaleString('ko-KR'); }));
-  $('bMode').addEventListener('change', () => { $('bIn').value = $('bMode').value === 'amount' ? '10,000,000' : '100'; renderBuy(); });
+  $('bMode').addEventListener('change', () => { $('bIn').value = $('bMode').value === 'amount' ? '10,000,000' : '100'; if (state.rec) renderBuy(); });
   $('cOn').addEventListener('change', () => { if ($('cOn').checked) $('crashBox').open = true; });
   // 폰으로 키 옮기기: 키가 든 주소를 이 화면 안에서만 QR로 그림(바깥 QR 서비스에 보내지 않음)
   const qrHash = () => [relayOn() ? 'relay=' + relayUrl() + '&rk=' + relayKey() : '', avKey() ? 'avkey=' + encodeURIComponent(avKey()) : ''].filter(Boolean).join('&');
@@ -728,10 +746,11 @@
   if (window.updButton) $('upd').innerHTML = window.updButton(APP_VERSION);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   loadIndex().then(async () => {
+    if (state.rec) return; // 목록을 받는 동안 직접 입력을 골랐으면 그대로 둠
     const last = localStorage.getItem('dm-last');
-    if (!(last && state.index.list.some((x) => x.sym === last) && await pick(last))) await pick(state.index.list[0] ? state.index.list[0].sym : '005930');
-  }).catch(() => {
-    $('sumHead').innerHTML = '<p>자료 목록(data/index.json)을 못 받았습니다. 데이터 없음.</p>';
+    await pick(last && state.index.list.some((x) => x.sym === last) ? last : state.index.list[0] ? state.index.list[0].sym : '005930');
+  }).catch((e) => {
+    $('results').innerHTML = `<p class="warn small">⚠ 종목 목록을 못 받았습니다(${esc(whyFail(e))}). ✏️ 직접 입력은 쓸 수 있습니다.</p><button class="btn" onclick="location.reload()">다시 불러오기</button>`;
   });
   // 화면을 보고 있으면 5분마다 지금 가격을 다시 받음, 1분마다 '몇 시 기준'을 다시 그림
   setInterval(() => {
